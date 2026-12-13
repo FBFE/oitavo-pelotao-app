@@ -19,6 +19,8 @@ export PATH="${FLUTTER_HOME}/bin:${PATH}"
 export CI="${CI:-true}"
 export FLUTTER_SUPPRESS_ANALYTICS=true
 
+git config --global --add safe.directory "${FLUTTER_HOME}"
+
 flutter --version
 flutter pub get --enforce-lockfile
 flutter build web --release --no-wasm-dry-run --base-href /
