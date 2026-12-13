@@ -1,0 +1,140 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:oitavo_pelotao_app/models/service_schedule.dart';
+import 'package:oitavo_pelotao_app/models/team_member.dart';
+import 'package:oitavo_pelotao_app/services/service_roster_report.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('builds a 24-hour schedule from 06:00 in one- or two-hour blocks', () {
+    final oneHour = ServiceSchedule.empty(
+      dateKey: '2026-11-28',
+      teamP1Uid: 'p1',
+      intervalHours: 1,
+    );
+    final twoHours = ServiceSchedule.empty(
+      dateKey: '2026-11-28',
+      teamP1Uid: 'p1',
+    );
+
+    expect(oneHour.slots, hasLength(24));
+    expect(twoHours.slots, hasLength(12));
+    expect(formatServiceRange(0, 120), '06:00 às 08:00');
+    expect(formatServiceRange(1080, 1200), '00:00 às 02:00');
+    expect(formatServiceRange(1320, 1440), '04:00 às 06:00');
+  });
+
+  test('continues a schedule by rotating ordinary pairs one slot forward', () {
+    final previous =
+        ServiceSchedule.empty(
+          dateKey: '2026-11-28',
+          teamP1Uid: 'old-p1',
+        ).copyWith(
+          slots: [
+            for (var index = 0; index < 12; index++)
+              ServiceSlot(
+                startMinute: index * 120,
+                endMinute: (index + 1) * 120,
+                memberUids: ['pair-$index'],
+                doubles: const [
+                  ServiceDouble(teamId: 'BRAVO', memberUids: ['x']),
+                ],
+              ),
+          ],
+          punishedAssignments: const [
+            PunishedAssignment(
+              startMinute: 420,
+              endMinute: 660,
+              memberUids: ['punished'],
+            ),
+          ],
+        );
+    final next = ServiceSchedule.empty(
+      dateKey: '2026-11-29',
+      teamP1Uid: 'new-p1',
+    ).rotateFrom(previous, p1Uid: 'new-p1');
+
+    expect(next.slots.first.memberUids, ['pair-11']);
+    expect(next.slots[1].memberUids, ['pair-0']);
+    expect(next.slots.first.doubles, isEmpty);
+    expect(next.punishedAssignments, isEmpty);
+  });
+
+  test('produces the WhatsApp report and a valid PDF document', () async {
+    const p1 = TeamMember(
+      uid: 'p1',
+      fullName: 'Ana Silva',
+      qra: 'AL SD PM ANA',
+      teamId: 'ALFA',
+    );
+    const member = TeamMember(
+      uid: 'member',
+      fullName: 'João Prado',
+      qra: 'AL SD PM PRADO',
+      teamId: 'ALFA',
+    );
+    const extra = TeamMember(
+      uid: 'extra',
+      fullName: 'Maria Fontes',
+      qra: 'AL SD PM FONTES',
+      teamId: 'BRAVO',
+    );
+    const punished = TeamMember(
+      uid: 'punished',
+      fullName: 'João Bianca',
+      qra: 'AL SD PM BIANCA',
+      teamId: 'ALFA',
+    );
+    final schedule =
+        ServiceSchedule.empty(dateKey: '2026-11-28', teamP1Uid: 'p1').copyWith(
+          slots: [
+            ServiceSlot(
+              startMinute: 0,
+              endMinute: 120,
+              memberUids: const ['member'],
+              doubles: const [
+                ServiceDouble(teamId: 'BRAVO', memberUids: ['member', 'extra']),
+              ],
+            ),
+            ...ServiceSchedule.empty(
+              dateKey: '2026-11-28',
+              teamP1Uid: 'p1',
+            ).slots.skip(1),
+          ],
+          punishedAssignments: const [
+            PunishedAssignment(
+              startMinute: 420,
+              endMinute: 660,
+              memberUids: ['punished'],
+            ),
+          ],
+        );
+    final membersByUid = {
+      'p1': p1,
+      'member': member,
+      'extra': extra,
+      'punished': punished,
+    };
+
+    final report = serviceScheduleWhatsAppText(
+      teamId: 'ALFA',
+      schedule: schedule,
+      membersByUid: membersByUid,
+    );
+    final pdf = await buildServiceSchedulePdf(
+      teamId: 'ALFA',
+      schedule: schedule,
+      membersByUid: membersByUid,
+    );
+
+    expect(report, contains('TURNO: 06:00h ÀS 06:00h'));
+    expect(report, contains('06:00h ÀS 08:00h'));
+    expect(report, contains('AL SD PM PRADO'));
+    expect(report, contains('PUNIDOS'));
+    expect(report, contains('13:00h ÀS 17:00h'));
+    expect(report, contains('DOBRA DE SERVIÇO'));
+    expect(report, contains('EQUIPE BRAVO'));
+    expect(report, contains('Total efetivo: 4'));
+    expect(String.fromCharCodes(pdf.take(4)), '%PDF');
+  });
+}

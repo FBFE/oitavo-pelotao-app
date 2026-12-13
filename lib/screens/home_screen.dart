@@ -5,6 +5,7 @@ import '../models/team_member.dart';
 import '../models/user_profile.dart';
 import '../services/team_repository.dart';
 import 'profile_screen.dart';
+import 'service_schedule_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -468,6 +469,26 @@ class _TeamCard extends StatelessWidget {
                       ),
                     ),
             ),
+            if (isCurrentTeam) ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (context) => ServiceScheduleScreen(
+                          teamId: teamId,
+                          currentUserId: currentUserId,
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.schedule),
+                  label: const Text('Escala de serviço'),
+                ),
+              ),
+            ],
           ],
         ),
       ),

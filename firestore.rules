@@ -77,6 +77,56 @@ service cloud.firestore {
         && get(directoryPath(request.auth.uid)).data.teamId == teamId;
     }
 
+    function isP1Of(teamId) {
+      return isMemberOf(teamId)
+        && exists(teamPath(teamId))
+        && get(teamPath(teamId)).data.leaderUid == request.auth.uid;
+    }
+
+    function validSchedule(scheduleId) {
+      return request.resource.data.keys().hasAll([
+          'dateKey',
+          'city',
+          'intervalHours',
+          'p1Uid',
+          'slots',
+          'punishedAssignments',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'dateKey',
+          'city',
+          'intervalHours',
+          'p1Uid',
+          'slots',
+          'punishedAssignments',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.dateKey == scheduleId
+        && scheduleId.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.city is string
+        && request.resource.data.city.size() > 0
+        && request.resource.data.city.size() <= 100
+        && request.resource.data.intervalHours in [1, 2]
+        && request.resource.data.slots is list
+        && (
+          (
+            request.resource.data.intervalHours == 1
+            && request.resource.data.slots.size() == 24
+          )
+          || (
+            request.resource.data.intervalHours == 2
+            && request.resource.data.slots.size() == 12
+          )
+        )
+        && request.resource.data.punishedAssignments is list
+        && request.resource.data.p1Uid == request.auth.uid
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt == request.time;
+    }
+
     function validDirectoryEntry(uid) {
       return request.resource.data.keys().hasAll([
           'fullName',
@@ -176,6 +226,14 @@ service cloud.firestore {
           )
         );
       allow delete: if false;
+
+      match /schedules/{scheduleId} {
+        allow get, list: if isMemberOf(teamId);
+        allow create, update: if validTeam(teamId)
+          && isP1Of(teamId)
+          && validSchedule(scheduleId);
+        allow delete: if false;
+      }
     }
   }
 }

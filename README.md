@@ -31,3 +31,16 @@ e-mail nao sao expostos nessa lista. `cpfIndex` reserva cada CPF junto ao
 perfil e à equipe numa gravacao atomica. `teams/{teamId}` guarda somente o UID
 do P1 atual. As regras permitem apenas uma equipe por usuario e limitam cada
 alteracao de P1 a um integrante daquela equipe.
+
+## Escala de serviço
+
+O P1 atual pode salvar uma escala por equipe e data em
+`teams/{teamId}/schedules/{AAAA-MM-DD}`. Cada turno cobre 24 horas, das 06:00
+às 06:00, com intervalos de 1 ou 2 horas. A escala pode incluir duplas de
+dobra de outras equipes e períodos personalizados para punidos. Integrantes
+da equipe podem consultar a escala; somente o P1 atual pode criá-la ou editá-la.
+
+Ao continuar uma escala anterior, os pares ordinários avançam um intervalo
+(com o último retornando ao primeiro); dobras e punidos não são herdados.
+O app também oferece pré-visualização/geração de PDF e cópia do relatório em
+texto para WhatsApp.
