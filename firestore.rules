@@ -1,0 +1,78 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function validProfile() {
+      return request.resource.data.keys().hasAll([
+          'fullName',
+          'cpf',
+          'phone',
+          'bloodFactor',
+          'birthDate',
+          'qra',
+          'email'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'fullName',
+          'cpf',
+          'phone',
+          'bloodFactor',
+          'birthDate',
+          'qra',
+          'email'
+        ])
+        && request.resource.data.fullName is string
+        && request.resource.data.fullName.size() >= 3
+        && request.resource.data.cpf is string
+        && request.resource.data.cpf.matches('^[0-9]{11}$')
+        && request.resource.data.phone is string
+        && request.resource.data.phone.matches('^\\+55[0-9]{10,11}$')
+        && request.resource.data.bloodFactor in [
+          'A+',
+          'A-',
+          'B+',
+          'B-',
+          'AB+',
+          'AB-',
+          'O+',
+          'O-'
+        ]
+        && request.resource.data.birthDate is timestamp
+        && request.resource.data.qra is string
+        && request.resource.data.qra.matches('^AL SD PM .+$')
+        && request.resource.data.email == request.auth.token.email
+        && request.auth.token.email_verified == true;
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list: if false;
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && validProfile()
+        && getAfter(
+          /databases/$(database)/documents/cpfIndex/$(request.resource.data.cpf)
+        ).data.uid == uid;
+      allow update, delete: if false;
+    }
+
+    match /cpfIndex/{cpf} {
+      allow create: if signedIn()
+        && cpf.matches('^[0-9]{11}$')
+        && request.resource.data.keys().hasAll(['uid'])
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid
+        && !exists(
+          /databases/$(database)/documents/cpfIndex/$(cpf)
+        )
+        && getAfter(
+          /databases/$(database)/documents/users/$(request.auth.uid)
+        ).data.cpf == cpf;
+      allow read, update, delete: if false;
+    }
+  }
+}
