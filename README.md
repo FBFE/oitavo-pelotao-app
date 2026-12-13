@@ -25,6 +25,9 @@ Aplicacao Flutter Web para login com Google e consulta do perfil do usuario.
    firebase deploy --only firestore --project oitavopelotaocfsd2023
    ```
 
-O perfil fica em `users/{uid}`. A colecao `cpfIndex` reserva cada CPF em uma
-gravacao atomica com o perfil; as regras nao permitem leitura dessa colecao.
-Assim, um segundo login Google nao pode cadastrar novamente o mesmo CPF.
+O perfil privado fica em `users/{uid}`. `directory/{uid}` guarda apenas nome,
+QRA e equipe para a lista de usuarios; CPF, telefone, fator RH, nascimento e
+e-mail nao sao expostos nessa lista. `cpfIndex` reserva cada CPF junto ao
+perfil e à equipe numa gravacao atomica. `teams/{teamId}` guarda somente o UID
+do P1 atual. As regras permitem apenas uma equipe por usuario e limitam cada
+alteracao de P1 a um integrante daquela equipe.

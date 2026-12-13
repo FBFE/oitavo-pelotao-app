@@ -6,6 +6,29 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function validTeam(teamId) {
+      return teamId in [
+        'ALFA',
+        'BRAVO',
+        'CHARLIE',
+        'DELTA',
+        'ECHO',
+        'FOXTROT'
+      ];
+    }
+
+    function privateProfilePath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function directoryPath(uid) {
+      return /databases/$(database)/documents/directory/$(uid);
+    }
+
+    function teamPath(teamId) {
+      return /databases/$(database)/documents/teams/$(teamId);
+    }
+
     function validProfile() {
       return request.resource.data.keys().hasAll([
           'fullName',
@@ -48,6 +71,32 @@ service cloud.firestore {
         && request.auth.token.email_verified == true;
     }
 
+    function isMemberOf(teamId) {
+      return signedIn()
+        && exists(directoryPath(request.auth.uid))
+        && get(directoryPath(request.auth.uid)).data.teamId == teamId;
+    }
+
+    function validDirectoryEntry(uid) {
+      return request.resource.data.keys().hasAll([
+          'fullName',
+          'qra',
+          'teamId'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'fullName',
+          'qra',
+          'teamId'
+        ])
+        && request.resource.data.fullName is string
+        && request.resource.data.qra is string
+        && validTeam(request.resource.data.teamId)
+        && getAfter(privateProfilePath(uid)).data.fullName
+          == request.resource.data.fullName
+        && getAfter(privateProfilePath(uid)).data.qra
+          == request.resource.data.qra;
+    }
+
     match /users/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
       allow list: if false;
@@ -56,7 +105,10 @@ service cloud.firestore {
         && validProfile()
         && getAfter(
           /databases/$(database)/documents/cpfIndex/$(request.resource.data.cpf)
-        ).data.uid == uid;
+        ).data.uid == uid
+        && validTeam(
+          getAfter(directoryPath(uid)).data.teamId
+        );
       allow update, delete: if false;
     }
 
@@ -69,10 +121,61 @@ service cloud.firestore {
         && !exists(
           /databases/$(database)/documents/cpfIndex/$(cpf)
         )
-        && getAfter(
-          /databases/$(database)/documents/users/$(request.auth.uid)
-        ).data.cpf == cpf;
+        && getAfter(privateProfilePath(request.auth.uid)).data.cpf == cpf;
       allow read, update, delete: if false;
+    }
+
+    match /directory/{uid} {
+      allow get, list: if signedIn();
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && validDirectoryEntry(uid);
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasAll([
+          'fullName',
+          'qra',
+          'teamId'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'fullName',
+          'qra',
+          'teamId'
+        ])
+        && request.resource.data.fullName == resource.data.fullName
+        && request.resource.data.qra == resource.data.qra
+        && validTeam(request.resource.data.teamId)
+        && request.resource.data.teamId != resource.data.teamId
+        && (
+          !exists(teamPath(resource.data.teamId))
+          || get(teamPath(resource.data.teamId)).data.leaderUid != uid
+          || getAfter(teamPath(resource.data.teamId)).data.leaderUid != uid
+        );
+      allow delete: if false;
+    }
+
+    match /teams/{teamId} {
+      allow get, list: if signedIn();
+      allow create: if validTeam(teamId)
+        && isMemberOf(teamId)
+        && request.resource.data.keys().hasAll(['leaderUid'])
+        && request.resource.data.keys().hasOnly(['leaderUid'])
+        && request.resource.data.leaderUid == request.auth.uid;
+      allow update: if validTeam(teamId)
+        && request.resource.data.keys().hasAll(['leaderUid'])
+        && request.resource.data.keys().hasOnly(['leaderUid'])
+        && (
+          (
+            isMemberOf(teamId)
+            && request.resource.data.leaderUid == request.auth.uid
+          )
+          || (
+            resource.data.leaderUid == request.auth.uid
+            && request.resource.data.leaderUid == null
+            && getAfter(directoryPath(request.auth.uid)).data.teamId != teamId
+          )
+        );
+      allow delete: if false;
     }
   }
 }

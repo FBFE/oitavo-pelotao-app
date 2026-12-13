@@ -1,14 +1,16 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'models/team_member.dart';
 import 'models/user_profile.dart';
+import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
-import 'screens/profile_screen.dart';
 import 'screens/registration_screen.dart';
+import 'screens/team_selection_screen.dart';
 import 'services/profile_repository.dart';
+import 'services/team_repository.dart';
 
 class PelotaoApp extends StatelessWidget {
   const PelotaoApp({super.key});
@@ -92,21 +94,36 @@ class AuthGate extends StatelessWidget {
         if (user == null) {
           return LoginScreen(onGoogleSignIn: _signInWithGoogle);
         }
-        return ProfileGate(user: user);
+        return ProfileGate(key: ValueKey(user.uid), user: user);
       },
     );
   }
 }
 
-class ProfileGate extends StatelessWidget {
+class ProfileGate extends StatefulWidget {
   const ProfileGate({required this.user, super.key});
 
   final User user;
 
   @override
+  State<ProfileGate> createState() => _ProfileGateState();
+}
+
+class _ProfileGateState extends State<ProfileGate> {
+  late final Stream<DocumentSnapshot<Map<String, dynamic>>> _profileStream;
+  late final Stream<DocumentSnapshot<Map<String, dynamic>>> _memberStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _profileStream = ProfileRepository().watchProfile(widget.user.uid);
+    _memberStream = TeamRepository().watchMember(widget.user.uid);
+  }
+
+  @override
   Widget build(BuildContext context) {
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: ProfileRepository().watchProfile(user.uid),
+      stream: _profileStream,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return _ProblemScreen(
@@ -120,15 +137,15 @@ class ProfileGate extends StatelessWidget {
 
         final document = snapshot.data;
         if (document == null || !document.exists || document.data() == null) {
-          return RegistrationScreen(user: user);
+          return RegistrationScreen(user: widget.user);
         }
 
         try {
-          final profile = UserProfile.fromMap(user.uid, document.data()!);
-          return ProfileScreen(
-            profile: profile,
-            onSignOut: FirebaseAuth.instance.signOut,
+          final profile = UserProfile.fromMap(
+            widget.user.uid,
+            document.data()!,
           );
+          return _memberGate(profile);
         } on FormatException catch (error) {
           return _ProblemScreen(
             message: 'Os dados do perfil estão incompletos: ${error.message}',
@@ -137,6 +154,51 @@ class ProfileGate extends StatelessWidget {
         } on TypeError {
           return _ProblemScreen(
             message: 'Os dados salvos do perfil estão em formato inválido.',
+            onSignOut: FirebaseAuth.instance.signOut,
+          );
+        }
+      },
+    );
+  }
+
+  Widget _memberGate(UserProfile profile) {
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: _memberStream,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return _ProblemScreen(
+            message:
+                'Não foi possível carregar os dados da equipe: ${snapshot.error}',
+            onSignOut: FirebaseAuth.instance.signOut,
+          );
+        }
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const _LoadingScreen();
+        }
+
+        final document = snapshot.data;
+        if (document == null || !document.exists || document.data() == null) {
+          return TeamSelectionScreen(profile: profile);
+        }
+
+        try {
+          final member = TeamMember.fromDocument(document);
+          if (!serviceTeamNames.contains(member.teamId)) {
+            return TeamSelectionScreen(profile: profile);
+          }
+          return HomeScreen(
+            profile: profile,
+            teamId: member.teamId,
+            onSignOut: FirebaseAuth.instance.signOut,
+          );
+        } on FormatException catch (error) {
+          return _ProblemScreen(
+            message: 'Os dados da equipe estão incompletos: ${error.message}',
+            onSignOut: FirebaseAuth.instance.signOut,
+          );
+        } on TypeError {
+          return _ProblemScreen(
+            message: 'Os dados da equipe estão em formato inválido.',
             onSignOut: FirebaseAuth.instance.signOut,
           );
         }

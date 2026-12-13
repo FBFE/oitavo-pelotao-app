@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oitavo_pelotao_app/app.dart';
+import 'package:oitavo_pelotao_app/models/team_member.dart';
 import 'package:oitavo_pelotao_app/models/user_profile.dart';
 import 'package:oitavo_pelotao_app/screens/login_screen.dart';
 
@@ -46,5 +47,20 @@ void main() {
   test('formats CPF and Brazilian phone numbers', () {
     expect(formatCpf('52998224725'), '529.982.247-25');
     expect(formatBrazilianPhone('11987654321'), '(11) 98765-4321');
+  });
+
+  test('public team directory contains no private profile fields', () {
+    final directoryEntry = TeamMember(
+      uid: 'user-1',
+      fullName: 'Ana Silva',
+      qra: 'AL SD PM Ana',
+      teamId: 'ALFA',
+    ).toMap();
+
+    expect(directoryEntry.keys, containsAll(['fullName', 'qra', 'teamId']));
+    expect(directoryEntry.keys, hasLength(3));
+    expect(directoryEntry.keys, isNot(contains('cpf')));
+    expect(directoryEntry.keys, isNot(contains('email')));
+    expect(directoryEntry.keys, isNot(contains('phone')));
   });
 }

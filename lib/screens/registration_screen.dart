@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../models/team_member.dart';
 import '../models/user_profile.dart';
 import '../services/profile_repository.dart';
 
@@ -25,6 +26,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
   DateTime? _birthDate;
   String? _bloodFactor;
+  String? _teamId;
   String? _errorMessage;
   bool _isSaving = false;
 
@@ -97,6 +99,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
           qra: 'AL SD PM $qraRemainder',
           email: email,
         ),
+        _teamId!,
       );
     } on FirebaseException catch (error) {
       if (!mounted) return;
@@ -157,7 +160,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                         ),
                         const SizedBox(height: 8),
                         const Text(
-                          'Precisamos destes dados para criar seu perfil. '
+                          'Precisamos destes dados e da sua equipe para criar seu perfil. '
                           'O e-mail vem da sua conta Google.',
                           style: TextStyle(color: Color(0xFF626A64)),
                         ),
@@ -178,6 +181,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                                   width: width,
                                   child: _bloodFactorField(),
                                 ),
+                                SizedBox(width: width, child: _teamField()),
                                 SizedBox(
                                   width: width,
                                   child: _birthDateField(),
@@ -287,7 +291,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
   Widget _bloodFactorField() {
     return DropdownButtonFormField<String>(
-      value: _bloodFactor,
+      initialValue: _bloodFactor,
       decoration: const InputDecoration(
         labelText: 'Fator RH',
         prefixIcon: Icon(Icons.bloodtype_outlined),
@@ -312,6 +316,22 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       ),
       validator: (value) =>
           value == null || value.isEmpty ? 'Selecione sua data.' : null,
+    );
+  }
+
+  Widget _teamField() {
+    return DropdownButtonFormField<String>(
+      initialValue: _teamId,
+      decoration: const InputDecoration(
+        labelText: 'Equipe',
+        prefixIcon: Icon(Icons.groups_outlined),
+      ),
+      items: serviceTeamNames
+          .map((team) => DropdownMenuItem(value: team, child: Text(team)))
+          .toList(),
+      onChanged: (value) => setState(() => _teamId = value),
+      validator: (value) =>
+          value == null ? 'Escolha a equipe da qual fará parte.' : null,
     );
   }
 
