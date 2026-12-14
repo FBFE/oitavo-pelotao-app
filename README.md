@@ -52,6 +52,8 @@ da própria equipe. Na edição da escala, a opção **Designar por dupla do gru
 permite escolher uma delas e preencher os dois integrantes do horário juntos.
 As duplas ficam em `teams/{teamId}/scheduleDoubles` e são gerenciadas somente
 pelo P1 atual.
+O P1 registrado na escala pode excluí-la; a exclusão também remove o checklist
+associado ao turno.
 
 Ao continuar uma escala anterior, os pares ordinários avançam um intervalo
 (com o último retornando ao primeiro); dobras e punidos não são herdados.

@@ -87,7 +87,10 @@ class ServiceScheduleRepository {
     QuerySnapshot<Map<String, dynamic>> snapshot,
   ) {
     return snapshot.docs
-        .map((document) => TeamScheduleDouble.fromMap(document.id, document.data()))
+        .map(
+          (document) =>
+              TeamScheduleDouble.fromMap(document.id, document.data()),
+        )
         .toList();
   }
 
@@ -113,7 +116,9 @@ class ServiceScheduleRepository {
     required ServiceSchedule schedule,
   }) async {
     if (isServiceScheduleExpired(schedule.dateKey)) {
-      throw StateError('O turno terminou. Esta escala não pode mais ser editada.');
+      throw StateError(
+        'O turno terminou. Esta escala não pode mais ser editada.',
+      );
     }
 
     final teamRef = _firestore.collection('teams').doc(teamId);
@@ -134,6 +139,39 @@ class ServiceScheduleRepository {
         'updatedAt': FieldValue.serverTimestamp(),
       });
     });
+  }
+
+  Future<void> deleteSchedule({
+    required String teamId,
+    required String currentUserId,
+    required String dateKey,
+  }) async {
+    final scheduleRef = _firestore
+        .collection('teams')
+        .doc(teamId)
+        .collection('schedules')
+        .doc(dateKey);
+    final scheduleSnapshot = await scheduleRef.get();
+    if (!scheduleSnapshot.exists) {
+      throw StateError('Esta escala já foi excluída.');
+    }
+    if (scheduleSnapshot.data()?['p1Uid'] != currentUserId) {
+      throw StateError(
+        'Somente o P1 responsável por esta escala pode excluí-la.',
+      );
+    }
+
+    final checklist = scheduleRef.collection('checklist');
+    while (true) {
+      final tasks = await checklist.limit(5).get();
+      if (tasks.docs.isEmpty) break;
+      final batch = _firestore.batch();
+      for (final task in tasks.docs) {
+        batch.delete(task.reference);
+      }
+      await batch.commit();
+    }
+    await scheduleRef.delete();
   }
 
   Map<String, TeamMember> membersByUid(

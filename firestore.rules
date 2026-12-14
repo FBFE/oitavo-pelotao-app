@@ -29,6 +29,10 @@ service cloud.firestore {
       return /databases/$(database)/documents/teams/$(teamId);
     }
 
+    function schedulePath(teamId, scheduleId) {
+      return /databases/$(database)/documents/teams/$(teamId)/schedules/$(scheduleId);
+    }
+
     function validProfile() {
       return request.resource.data.keys().hasAll([
           'fullName',
@@ -81,6 +85,13 @@ service cloud.firestore {
       return isMemberOf(teamId)
         && exists(teamPath(teamId))
         && get(teamPath(teamId)).data.leaderUid == request.auth.uid;
+    }
+
+    function isScheduleP1(teamId, scheduleId) {
+      return isMemberOf(teamId)
+        && exists(schedulePath(teamId, scheduleId))
+        && get(schedulePath(teamId, scheduleId)).data.p1Uid
+          == request.auth.uid;
     }
 
     function isScheduleDoubleMember(uid, teamId) {
@@ -501,7 +512,9 @@ service cloud.firestore {
         allow create, update: if validTeam(teamId)
           && isP1Of(teamId)
           && validSchedule(scheduleId);
-        allow delete: if false;
+        allow delete: if validTeam(teamId)
+          && isMemberOf(teamId)
+          && resource.data.p1Uid == request.auth.uid;
 
         match /checklist/{taskId} {
           allow get, list: if isMemberOf(teamId);
@@ -523,7 +536,7 @@ service cloud.firestore {
               && request.resource.data.status in ['todo', 'inProgress', 'done']
               && request.resource.data.updatedAt == request.time
             );
-          allow delete: if isP1Of(teamId);
+          allow delete: if isP1Of(teamId) || isScheduleP1(teamId, scheduleId);
         }
       }
     }
