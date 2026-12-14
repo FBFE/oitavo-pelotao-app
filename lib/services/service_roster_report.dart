@@ -11,8 +11,7 @@ String serviceScheduleWhatsAppText({
   required Map<String, TeamMember> membersByUid,
 }) {
   String qra(String uid) {
-    final value = membersByUid[uid]?.qra.toUpperCase() ?? 'Integrante removido';
-    return uid.startsWith('temp:') ? '$value (TEMPORÁRIO)' : value;
+    return membersByUid[uid]?.qra.toUpperCase() ?? 'Integrante removido';
   }
 
   final p1 = qra(schedule.p1Uid);
@@ -327,8 +326,7 @@ String _memberQras(Map<String, TeamMember> membersByUid, List<String> uids) {
 bool _hasAssignedUids(List<String> uids) => uids.any((uid) => uid.isNotEmpty);
 
 String _qra(Map<String, TeamMember> membersByUid, String uid) {
-  final value = membersByUid[uid]?.qra.toUpperCase() ?? 'Integrante removido';
-  return uid.startsWith('temp:') ? '$value (TEMPORÁRIO)' : value;
+  return membersByUid[uid]?.qra.toUpperCase() ?? 'Integrante removido';
 }
 
 int _effectiveCount(ServiceSchedule schedule) {

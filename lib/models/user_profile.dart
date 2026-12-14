@@ -4,12 +4,12 @@ class UserProfile {
   const UserProfile({
     required this.uid,
     required this.fullName,
-    required this.cpf,
-    required this.phone,
-    required this.bloodFactor,
     required this.birthDate,
     required this.qra,
     required this.email,
+    this.cpf = '',
+    this.phone = '',
+    this.bloodFactor = '',
   });
 
   static const bloodFactors = [
@@ -41,25 +41,28 @@ class UserProfile {
     return UserProfile(
       uid: uid,
       fullName: data['fullName'] as String,
-      cpf: data['cpf'] as String,
-      phone: data['phone'] as String,
-      bloodFactor: data['bloodFactor'] as String,
       birthDate: birthDate.toDate(),
       qra: data['qra'] as String,
       email: data['email'] as String,
+      cpf: data['cpf'] is String ? data['cpf'] as String : '',
+      phone: data['phone'] is String ? data['phone'] as String : '',
+      bloodFactor: data['bloodFactor'] is String
+          ? data['bloodFactor'] as String
+          : '',
     );
   }
 
   Map<String, dynamic> toMap() {
-    return {
+    final data = <String, dynamic>{
       'fullName': fullName,
-      'cpf': cpf,
       'phone': phone,
-      'bloodFactor': bloodFactor,
       'birthDate': Timestamp.fromDate(birthDate),
       'qra': qra,
       'email': email,
     };
+    if (cpf.isNotEmpty) data['cpf'] = cpf;
+    if (bloodFactor.isNotEmpty) data['bloodFactor'] = bloodFactor;
+    return data;
   }
 }
 

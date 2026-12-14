@@ -248,4 +248,48 @@ void main() {
     expect(report, contains('Total efetivo: 4'));
     expect(String.fromCharCodes(pdf.take(4)), '%PDF');
   });
+
+  test('does not label temporary members in schedule reports', () async {
+    const temporary = TeamMember(
+      uid: 'temp:member-1',
+      fullName: 'João Prado',
+      qra: 'AL SD PM PRADO',
+      teamId: 'ALFA',
+    );
+    final schedule =
+        ServiceSchedule.empty(dateKey: '2026-11-28', teamP1Uid: 'p1').copyWith(
+          slots: [
+            ServiceSlot(
+              startMinute: 0,
+              endMinute: 120,
+              memberUids: const ['temp:member-1'],
+            ),
+            ...ServiceSchedule.empty(
+              dateKey: '2026-11-28',
+              teamP1Uid: 'p1',
+            ).slots.skip(1),
+          ],
+          temporaryMembers: const [
+            TemporaryScheduleMember(
+              id: 'member-1',
+              fullName: 'João Prado',
+              qra: 'AL SD PM PRADO',
+            ),
+          ],
+        );
+    final report = serviceScheduleWhatsAppText(
+      teamId: 'ALFA',
+      schedule: schedule,
+      membersByUid: {'temp:member-1': temporary},
+    );
+    final pdf = await buildServiceSchedulePdf(
+      teamId: 'ALFA',
+      schedule: schedule,
+      membersByUid: {'temp:member-1': temporary},
+    );
+
+    expect(report, contains('AL SD PM PRADO'));
+    expect(report, isNot(contains('TEMPORÁRIO')));
+    expect(String.fromCharCodes(pdf.take(4)), '%PDF');
+  });
 }

@@ -25,10 +25,9 @@ Aplicacao Flutter Web para login com Google e consulta do perfil do usuario.
    firebase deploy --only firestore --project oitavopelotaocfsd2023
    ```
 
-O perfil privado fica em `users/{uid}`. `directory/{uid}` guarda apenas nome,
-QRA e equipe para a lista de usuarios; CPF, telefone, fator RH, nascimento e
-e-mail nao sao expostos nessa lista. `cpfIndex` reserva cada CPF junto ao
-perfil e à equipe numa gravacao atomica. `teams/{teamId}` guarda somente o UID
+O perfil privado fica em `users/{uid}` e exige nome completo, data de
+nascimento, telefone, QRA e e-mail da conta Google. `directory/{uid}` guarda
+apenas nome, QRA e equipe para a lista de usuarios. `teams/{teamId}` guarda somente o UID
 do P1 atual. As regras permitem apenas uma equipe por usuario e limitam cada
 alteracao de P1 a um integrante daquela equipe.
 
@@ -60,7 +59,10 @@ Ao continuar uma escala anterior, os pares ordinários avançam um intervalo
 O app também oferece pré-visualização/geração de PDF com o brasão da PMMT e
 cópia do relatório em texto para WhatsApp. Horários excluídos permanecem
 recuperáveis na tela e não aparecem nos relatórios. Integrantes temporários
-são armazenados apenas na escala em que forem usados.
+podem ser cadastrados por equipe em
+`teams/{teamId}/temporaryScheduleMembers`, reutilizados em outras escalas e
+excluídos pelo P1 atual. Cada escala mantém uma cópia dos integrantes usados,
+sem exibir a indicação de temporário nos relatórios.
 O arquivo do brasão em `assets/images/brasao_pmmt.png` foi obtido do
 [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Bras%C3%A3o_PMMT.PNG),
 que o identifica como domínio público no Brasil.

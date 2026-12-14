@@ -36,38 +36,22 @@ service cloud.firestore {
     function validProfile() {
       return request.resource.data.keys().hasAll([
           'fullName',
-          'cpf',
           'phone',
-          'bloodFactor',
           'birthDate',
           'qra',
           'email'
         ])
         && request.resource.data.keys().hasOnly([
           'fullName',
-          'cpf',
           'phone',
-          'bloodFactor',
           'birthDate',
           'qra',
           'email'
         ])
         && request.resource.data.fullName is string
         && request.resource.data.fullName.size() >= 3
-        && request.resource.data.cpf is string
-        && request.resource.data.cpf.matches('^[0-9]{11}$')
         && request.resource.data.phone is string
         && request.resource.data.phone.matches('^\\+55[0-9]{10,11}$')
-        && request.resource.data.bloodFactor in [
-          'A+',
-          'A-',
-          'B+',
-          'B-',
-          'AB+',
-          'AB-',
-          'O+',
-          'O-'
-        ]
         && request.resource.data.birthDate is timestamp
         && request.resource.data.qra is string
         && request.resource.data.qra.matches('^AL SD PM .+$')
@@ -125,6 +109,24 @@ service cloud.firestore {
           != request.resource.data.memberUids[1]
         && request.resource.data.createdByUid == request.auth.uid
         && request.resource.data.createdAt == request.time;
+    }
+
+    function validTeamTemporaryMember(memberId) {
+      return request.resource.data.keys().hasAll([
+          'id',
+          'fullName',
+          'qra'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'id',
+          'fullName',
+          'qra'
+        ])
+        && request.resource.data.id == memberId
+        && request.resource.data.fullName is string
+        && request.resource.data.fullName.size() >= 3
+        && request.resource.data.qra is string
+        && request.resource.data.qra.matches('^AL SD PM .+$');
     }
 
     function leadershipPositionsPath() {
@@ -321,14 +323,26 @@ service cloud.firestore {
       allow list: if false;
       allow create: if signedIn()
         && request.auth.uid == uid
-        && validProfile()
-        && getAfter(
-          /databases/$(database)/documents/cpfIndex/$(request.resource.data.cpf)
-        ).data.uid == uid
-        && validTeam(
-          getAfter(directoryPath(uid)).data.teamId
-        );
-      allow update, delete: if false;
+        && validProfile();
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasAll([
+          'fullName',
+          'phone',
+          'birthDate',
+          'qra',
+          'email'
+        ])
+        && request.resource.data.fullName is string
+        && request.resource.data.fullName.size() >= 3
+        && request.resource.data.phone is string
+        && request.resource.data.phone.matches('^\\+55[0-9]{10,11}$')
+        && request.resource.data.birthDate == resource.data.birthDate
+        && request.resource.data.qra == resource.data.qra
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.email == request.auth.token.email
+        && request.auth.token.email_verified == true;
+      allow delete: if false;
     }
 
     match /cpfIndex/{cpf} {
@@ -463,14 +477,20 @@ service cloud.firestore {
           'qra',
           'teamId'
         ])
-        && request.resource.data.fullName == resource.data.fullName
+        && request.resource.data.fullName is string
+        && request.resource.data.fullName.size() >= 3
         && request.resource.data.qra == resource.data.qra
         && validTeam(request.resource.data.teamId)
-        && request.resource.data.teamId != resource.data.teamId
         && (
-          !exists(teamPath(resource.data.teamId))
-          || get(teamPath(resource.data.teamId)).data.leaderUid != uid
-          || getAfter(teamPath(resource.data.teamId)).data.leaderUid != uid
+          request.resource.data.teamId == resource.data.teamId
+          || (
+            request.resource.data.teamId != resource.data.teamId
+            && (
+              !exists(teamPath(resource.data.teamId))
+              || get(teamPath(resource.data.teamId)).data.leaderUid != uid
+              || getAfter(teamPath(resource.data.teamId)).data.leaderUid != uid
+            )
+          )
         );
       allow delete: if false;
     }
@@ -503,6 +523,15 @@ service cloud.firestore {
         allow create: if validTeam(teamId)
           && isP1Of(teamId)
           && validTeamScheduleDouble(teamId);
+        allow update: if false;
+        allow delete: if validTeam(teamId) && isP1Of(teamId);
+      }
+
+      match /temporaryScheduleMembers/{memberId} {
+        allow get, list: if isMemberOf(teamId);
+        allow create: if validTeam(teamId)
+          && isP1Of(teamId)
+          && validTeamTemporaryMember(memberId);
         allow update: if false;
         allow delete: if validTeam(teamId) && isP1Of(teamId);
       }

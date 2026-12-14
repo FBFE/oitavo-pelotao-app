@@ -50,6 +50,55 @@ class ServiceScheduleRepository {
         .snapshots();
   }
 
+  Stream<QuerySnapshot<Map<String, dynamic>>> watchTeamTemporaryMembers(
+    String teamId,
+  ) {
+    return _firestore
+        .collection('teams')
+        .doc(teamId)
+        .collection('temporaryScheduleMembers')
+        .snapshots();
+  }
+
+  List<TemporaryScheduleMember> teamTemporaryMembers(
+    QuerySnapshot<Map<String, dynamic>> snapshot,
+  ) {
+    return snapshot.docs
+        .map((document) => TemporaryScheduleMember.fromMap(document.data()))
+        .toList()
+      ..sort((a, b) => a.qra.compareTo(b.qra));
+  }
+
+  Future<TemporaryScheduleMember> addTeamTemporaryMember({
+    required String teamId,
+    required TemporaryScheduleMember member,
+  }) async {
+    final document = _firestore
+        .collection('teams')
+        .doc(teamId)
+        .collection('temporaryScheduleMembers')
+        .doc();
+    final savedMember = TemporaryScheduleMember(
+      id: document.id,
+      fullName: member.fullName,
+      qra: member.qra,
+    );
+    await document.set(savedMember.toMap());
+    return savedMember;
+  }
+
+  Future<void> removeTeamTemporaryMember({
+    required String teamId,
+    required String memberId,
+  }) {
+    return _firestore
+        .collection('teams')
+        .doc(teamId)
+        .collection('temporaryScheduleMembers')
+        .doc(memberId)
+        .delete();
+  }
+
   Future<void> addTeamScheduleDouble({
     required String teamId,
     required String currentUserId,

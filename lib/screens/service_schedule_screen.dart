@@ -32,6 +32,7 @@ class _ServiceScheduleScreenState extends State<ServiceScheduleScreen> {
   late DateTime _serviceDate;
   late Stream<QuerySnapshot<Map<String, dynamic>>> _membersStream;
   late Stream<QuerySnapshot<Map<String, dynamic>>> _teamScheduleDoublesStream;
+  late Stream<QuerySnapshot<Map<String, dynamic>>> _teamTemporaryMembersStream;
   late Stream<DocumentSnapshot<Map<String, dynamic>>> _teamStream;
   late Stream<DocumentSnapshot<Map<String, dynamic>>> _scheduleStream;
 
@@ -46,6 +47,9 @@ class _ServiceScheduleScreenState extends State<ServiceScheduleScreen> {
         : DateTime(initialDate.year, initialDate.month, initialDate.day);
     _membersStream = _repository.watchMembers();
     _teamScheduleDoublesStream = _repository.watchTeamScheduleDoubles(
+      widget.teamId,
+    );
+    _teamTemporaryMembersStream = _repository.watchTeamTemporaryMembers(
       widget.teamId,
     );
     _teamStream = _repository.watchTeam(widget.teamId);
@@ -162,46 +166,83 @@ class _ServiceScheduleScreenState extends State<ServiceScheduleScreen> {
                         teamP1Uid: widget.currentUserId,
                       );
                   return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                    stream: _teamScheduleDoublesStream,
-                    builder: (context, doublesSnapshot) {
-                      if (doublesSnapshot.hasError) {
+                    stream: _teamTemporaryMembersStream,
+                    builder: (context, temporaryMembersSnapshot) {
+                      if (temporaryMembersSnapshot.hasError) {
                         return _ScheduleError(
                           message:
-                              'Não foi possível carregar as duplas do grupo: '
-                              '${doublesSnapshot.error}',
+                              'Não foi possível carregar os usuários '
+                              'temporários da equipe: '
+                              '${temporaryMembersSnapshot.error}',
                         );
                       }
-                      if (doublesSnapshot.connectionState ==
+                      if (temporaryMembersSnapshot.connectionState ==
                           ConnectionState.waiting) {
                         return const Center(child: CircularProgressIndicator());
                       }
 
-                      late final List<TeamScheduleDouble> teamScheduleDoubles;
+                      late final List<TemporaryScheduleMember>
+                      teamTemporaryMembers;
                       try {
-                        teamScheduleDoubles = _repository.teamScheduleDoubles(
-                          doublesSnapshot.data!,
+                        teamTemporaryMembers = _repository.teamTemporaryMembers(
+                          temporaryMembersSnapshot.data!,
                         );
                       } on FormatException catch (error) {
                         return _ScheduleError(message: error.message);
                       } on TypeError {
                         return const _ScheduleError(
                           message:
-                              'Há dados inválidos em uma dupla cadastrada.',
+                              'Há dados inválidos em um usuário temporário '
+                              'da equipe.',
                         );
                       }
-                      return _ScheduleEditor(
-                        key: ValueKey(_dateKey),
-                        teamId: widget.teamId,
-                        currentUserId: widget.currentUserId,
-                        isP1: isP1,
-                        canEdit: isP1 && !isScheduleExpired,
-                        canDelete: schedule?.p1Uid == widget.currentUserId,
-                        isScheduleExpired: isScheduleExpired,
-                        isSaved: scheduleSnapshot.data?.exists ?? false,
-                        schedule: resolvedSchedule,
-                        membersByUid: membersByUid,
-                        teamScheduleDoubles: teamScheduleDoubles,
-                        repository: _repository,
+
+                      return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                        stream: _teamScheduleDoublesStream,
+                        builder: (context, doublesSnapshot) {
+                          if (doublesSnapshot.hasError) {
+                            return _ScheduleError(
+                              message:
+                                  'Não foi possível carregar as duplas do grupo: '
+                                  '${doublesSnapshot.error}',
+                            );
+                          }
+                          if (doublesSnapshot.connectionState ==
+                              ConnectionState.waiting) {
+                            return const Center(
+                              child: CircularProgressIndicator(),
+                            );
+                          }
+
+                          late final List<TeamScheduleDouble>
+                          teamScheduleDoubles;
+                          try {
+                            teamScheduleDoubles = _repository
+                                .teamScheduleDoubles(doublesSnapshot.data!);
+                          } on FormatException catch (error) {
+                            return _ScheduleError(message: error.message);
+                          } on TypeError {
+                            return const _ScheduleError(
+                              message:
+                                  'Há dados inválidos em uma dupla cadastrada.',
+                            );
+                          }
+                          return _ScheduleEditor(
+                            key: ValueKey(_dateKey),
+                            teamId: widget.teamId,
+                            currentUserId: widget.currentUserId,
+                            isP1: isP1,
+                            canEdit: isP1 && !isScheduleExpired,
+                            canDelete: schedule?.p1Uid == widget.currentUserId,
+                            isScheduleExpired: isScheduleExpired,
+                            isSaved: scheduleSnapshot.data?.exists ?? false,
+                            schedule: resolvedSchedule,
+                            membersByUid: membersByUid,
+                            teamTemporaryMembers: teamTemporaryMembers,
+                            teamScheduleDoubles: teamScheduleDoubles,
+                            repository: _repository,
+                          );
+                        },
                       );
                     },
                   );
@@ -226,6 +267,7 @@ class _ScheduleEditor extends StatefulWidget {
     required this.isSaved,
     required this.schedule,
     required this.membersByUid,
+    required this.teamTemporaryMembers,
     required this.teamScheduleDoubles,
     required this.repository,
     super.key,
@@ -240,6 +282,7 @@ class _ScheduleEditor extends StatefulWidget {
   final bool isSaved;
   final ServiceSchedule schedule;
   final Map<String, TeamMember> membersByUid;
+  final List<TemporaryScheduleMember> teamTemporaryMembers;
   final List<TeamScheduleDouble> teamScheduleDoubles;
   final ServiceScheduleRepository repository;
 
@@ -649,14 +692,61 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
   Future<void> _addTemporaryMember() async {
     final temporary = await showDialog<TemporaryScheduleMember>(
       context: context,
-      builder: (context) => const _TemporaryMemberDialog(),
+      builder: (context) =>
+          _TemporaryMemberDialog(existingMembers: widget.teamTemporaryMembers),
     );
     if (temporary == null || !mounted) return;
+    final existingMember = widget.teamTemporaryMembers
+        .where((member) => member.id == temporary.id)
+        .firstOrNull;
+    late final TemporaryScheduleMember selectedMember;
+    try {
+      selectedMember =
+          existingMember ??
+          await widget.repository.addTeamTemporaryMember(
+            teamId: widget.teamId,
+            member: temporary,
+          );
+    } on FirebaseException catch (error) {
+      if (mounted) {
+        _showMessage(
+          'Não foi possível salvar o usuário temporário (${error.code}).',
+          isError: true,
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
     setState(() {
       _schedule = _schedule.copyWith(
-        temporaryMembers: [..._schedule.temporaryMembers, temporary],
+        temporaryMembers: [
+          ..._schedule.temporaryMembers,
+          if (!_schedule.temporaryMembers.any(
+            (member) => member.id == selectedMember.id,
+          ))
+            selectedMember,
+        ],
       );
     });
+  }
+
+  Future<void> _deleteTeamTemporaryMember(
+    TemporaryScheduleMember temporary,
+  ) async {
+    try {
+      await widget.repository.removeTeamTemporaryMember(
+        teamId: widget.teamId,
+        memberId: temporary.id,
+      );
+      if (mounted) _showMessage('Usuário temporário excluído da equipe.');
+    } on FirebaseException catch (error) {
+      if (mounted) {
+        _showMessage(
+          'Não foi possível excluir o usuário temporário (${error.code}).',
+          isError: true,
+        );
+      }
+    }
   }
 
   Future<void> _toggleSlotExcluded(int index) async {
@@ -867,6 +957,39 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                     ),
                   ),
                   const SizedBox(height: 12),
+                  if (widget.teamTemporaryMembers.isNotEmpty)
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Usuários temporários cadastrados na equipe',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            for (final temporary in widget.teamTemporaryMembers)
+                              ListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                leading: const Icon(Icons.person_outline),
+                                title: Text(temporary.fullName),
+                                subtitle: Text(temporary.qra),
+                                trailing: _canEdit
+                                    ? IconButton(
+                                        tooltip: 'Excluir da equipe',
+                                        onPressed: () =>
+                                            _deleteTeamTemporaryMember(
+                                              temporary,
+                                            ),
+                                        icon: const Icon(Icons.delete_outline),
+                                      )
+                                    : null,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
                   if (_schedule.temporaryMembers.isNotEmpty)
                     Card(
                       child: Padding(
@@ -1488,7 +1611,9 @@ class _TeamScheduleDoubleSelectionDialogState
 }
 
 class _TemporaryMemberDialog extends StatefulWidget {
-  const _TemporaryMemberDialog();
+  const _TemporaryMemberDialog({required this.existingMembers});
+
+  final List<TemporaryScheduleMember> existingMembers;
 
   @override
   State<_TemporaryMemberDialog> createState() => _TemporaryMemberDialogState();
@@ -1527,38 +1652,57 @@ class _TemporaryMemberDialogState extends State<_TemporaryMemberDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Adicionar usuário temporário'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _nameController,
-            autofocus: true,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(labelText: 'Nome completo'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _qraController,
-            textCapitalization: TextCapitalization.characters,
-            decoration: const InputDecoration(
-              labelText: 'QRA',
-              prefixText: 'AL SD PM ',
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.existingMembers.isNotEmpty) ...[
+              const Text('Reutilizar usuário temporário da equipe:'),
+              const SizedBox(height: 4),
+              for (final member in widget.existingMembers)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(member.fullName),
+                  subtitle: Text(member.qra),
+                  trailing: const Icon(Icons.add_circle_outline),
+                  onTap: () => Navigator.pop(context, member),
+                ),
+              const Divider(),
+              const Text('Ou cadastre um novo:'),
+              const SizedBox(height: 8),
+            ],
+            TextField(
+              controller: _nameController,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Nome completo'),
             ),
-          ),
-          if (_errorMessage != null) ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _qraController,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(
+                labelText: 'QRA',
+                prefixText: 'AL SD PM ',
+              ),
+            ),
+            if (_errorMessage != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _errorMessage!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
             const SizedBox(height: 8),
-            Text(
-              _errorMessage!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            const Text(
+              'Será salvo nesta equipe para reutilização em outras escalas. '
+              'Não cria conta nem aparece no diretório.',
+              style: TextStyle(fontSize: 12),
             ),
           ],
-          const SizedBox(height: 8),
-          const Text(
-            'Fica salvo somente nesta escala: não cria conta nem aparece no '
-            'diretório, e não é levado para a próxima escala.',
-            style: TextStyle(fontSize: 12),
-          ),
-        ],
+        ),
       ),
       actions: [
         TextButton(

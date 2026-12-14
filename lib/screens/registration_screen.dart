@@ -2,7 +2,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../models/team_member.dart';
 import '../models/user_profile.dart';
 import '../services/profile_repository.dart';
 
@@ -18,28 +17,24 @@ class RegistrationScreen extends StatefulWidget {
 class _RegistrationScreenState extends State<RegistrationScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
-  final _cpfController = TextEditingController();
   final _phoneController = TextEditingController();
   final _birthDateController = TextEditingController();
   final _qraController = TextEditingController();
   final _repository = ProfileRepository();
 
   DateTime? _birthDate;
-  String? _bloodFactor;
-  String? _teamId;
   String? _errorMessage;
   bool _isSaving = false;
 
   @override
   void initState() {
     super.initState();
-    _nameController.text = widget.user.displayName ?? '';
+    _nameController.text = (widget.user.displayName ?? '').toUpperCase();
   }
 
   @override
   void dispose() {
     _nameController.dispose();
-    _cpfController.dispose();
     _phoneController.dispose();
     _birthDateController.dispose();
     _qraController.dispose();
@@ -71,9 +66,9 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       return;
     }
 
-    final cpf = digitsOnly(_cpfController.text);
     final phone = digitsOnly(_phoneController.text);
-    final qraRemainder = _qraController.text.trim();
+    final qraRemainder = _qraController.text.trim().toUpperCase();
+    final fullName = _nameController.text.trim().toUpperCase();
     final email = widget.user.email;
     if (email == null || email.isEmpty) {
       setState(() {
@@ -91,15 +86,12 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       await _repository.createProfile(
         UserProfile(
           uid: widget.user.uid,
-          fullName: _nameController.text.trim(),
-          cpf: cpf,
+          fullName: fullName,
           phone: '+55$phone',
-          bloodFactor: _bloodFactor!,
           birthDate: _birthDate!,
           qra: 'AL SD PM $qraRemainder',
           email: email,
         ),
-        _teamId!,
       );
     } on FirebaseException catch (error) {
       if (!mounted) return;
@@ -160,7 +152,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                         ),
                         const SizedBox(height: 8),
                         const Text(
-                          'Precisamos destes dados e da sua equipe para criar seu perfil. '
+                          'Informe nome completo, data de nascimento, contato e QRA. '
                           'O e-mail vem da sua conta Google.',
                           style: TextStyle(color: Color(0xFF626A64)),
                         ),
@@ -175,13 +167,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                               runSpacing: 16,
                               children: [
                                 SizedBox(width: width, child: _nameField()),
-                                SizedBox(width: width, child: _cpfField()),
                                 SizedBox(width: width, child: _phoneField()),
-                                SizedBox(
-                                  width: width,
-                                  child: _bloodFactorField(),
-                                ),
-                                SizedBox(width: width, child: _teamField()),
                                 SizedBox(
                                   width: width,
                                   child: _birthDateField(),
@@ -244,7 +230,16 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   Widget _nameField() {
     return TextFormField(
       controller: _nameController,
-      textCapitalization: TextCapitalization.words,
+      textCapitalization: TextCapitalization.characters,
+      onChanged: (value) {
+        final uppercase = value.toUpperCase();
+        if (uppercase != value) {
+          _nameController.value = _nameController.value.copyWith(
+            text: uppercase,
+            selection: TextSelection.collapsed(offset: uppercase.length),
+          );
+        }
+      },
       decoration: const InputDecoration(
         labelText: 'Nome completo',
         prefixIcon: Icon(Icons.person_outline),
@@ -252,20 +247,6 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       validator: (value) => value == null || value.trim().length < 3
           ? 'Informe seu nome completo.'
           : null,
-    );
-  }
-
-  Widget _cpfField() {
-    return TextFormField(
-      controller: _cpfController,
-      keyboardType: TextInputType.number,
-      inputFormatters: [_maskFormatter(formatCpf, maxLength: 11)],
-      decoration: const InputDecoration(
-        labelText: 'CPF',
-        hintText: '000.000.000-00',
-        prefixIcon: Icon(Icons.badge_outlined),
-      ),
-      validator: (value) => isValidCpf(value) ? null : 'Informe um CPF válido.',
     );
   }
 
@@ -286,21 +267,6 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
             ? null
             : 'Informe um telefone com DDD.';
       },
-    );
-  }
-
-  Widget _bloodFactorField() {
-    return DropdownButtonFormField<String>(
-      initialValue: _bloodFactor,
-      decoration: const InputDecoration(
-        labelText: 'Fator RH',
-        prefixIcon: Icon(Icons.bloodtype_outlined),
-      ),
-      items: UserProfile.bloodFactors
-          .map((factor) => DropdownMenuItem(value: factor, child: Text(factor)))
-          .toList(),
-      onChanged: (value) => setState(() => _bloodFactor = value),
-      validator: (value) => value == null ? 'Selecione seu fator RH.' : null,
     );
   }
 
@@ -326,26 +292,19 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     );
   }
 
-  Widget _teamField() {
-    return DropdownButtonFormField<String>(
-      initialValue: _teamId,
-      decoration: const InputDecoration(
-        labelText: 'Equipe',
-        prefixIcon: Icon(Icons.groups_outlined),
-      ),
-      items: serviceTeamNames
-          .map((team) => DropdownMenuItem(value: team, child: Text(team)))
-          .toList(),
-      onChanged: (value) => setState(() => _teamId = value),
-      validator: (value) =>
-          value == null ? 'Escolha a equipe da qual fará parte.' : null,
-    );
-  }
-
   Widget _qraField() {
     return TextFormField(
       controller: _qraController,
-      textCapitalization: TextCapitalization.words,
+      textCapitalization: TextCapitalization.characters,
+      onChanged: (value) {
+        final uppercase = value.toUpperCase();
+        if (uppercase != value) {
+          _qraController.value = _qraController.value.copyWith(
+            text: uppercase,
+            selection: TextSelection.collapsed(offset: uppercase.length),
+          );
+        }
+      },
       decoration: const InputDecoration(
         labelText: 'QRA',
         prefixText: 'AL SD PM ',
