@@ -45,28 +45,58 @@ class ServiceDouble {
   Map<String, dynamic> toMap() => {'teamId': teamId, 'memberUids': memberUids};
 }
 
+class TemporaryScheduleMember {
+  const TemporaryScheduleMember({
+    required this.id,
+    required this.fullName,
+    required this.qra,
+  });
+
+  final String id;
+  final String fullName;
+  final String qra;
+
+  String get uid => 'temp:$id';
+
+  factory TemporaryScheduleMember.fromMap(Map<String, dynamic> data) {
+    final id = data['id'];
+    final fullName = data['fullName'];
+    final qra = data['qra'];
+    if (id is! String || fullName is! String || qra is! String) {
+      throw const FormatException('integrante temporário inválido');
+    }
+    return TemporaryScheduleMember(id: id, fullName: fullName, qra: qra);
+  }
+
+  Map<String, dynamic> toMap() => {'id': id, 'fullName': fullName, 'qra': qra};
+}
+
 class ServiceSlot {
   const ServiceSlot({
     required this.startMinute,
     required this.endMinute,
     required this.memberUids,
     this.doubles = const [],
+    this.isExcluded = false,
   });
 
   final int startMinute;
   final int endMinute;
   final List<String> memberUids;
   final List<ServiceDouble> doubles;
+  final bool isExcluded;
 
   ServiceSlot copyWith({
     List<String>? memberUids,
     List<ServiceDouble>? doubles,
+    bool? isExcluded,
   }) {
     return ServiceSlot(
       startMinute: startMinute,
       endMinute: endMinute,
       memberUids: memberUids ?? this.memberUids,
       doubles: doubles ?? this.doubles,
+      isExcluded: isExcluded ?? this.isExcluded,
     );
   }
 
@@ -75,10 +105,12 @@ class ServiceSlot {
     final endMinute = data['endMinute'];
     final memberUids = data['memberUids'];
     final doubles = data['doubles'];
+    final isExcluded = data['isExcluded'];
     if (startMinute is! int ||
         endMinute is! int ||
         memberUids is! List ||
-        doubles is! List) {
+        doubles is! List ||
+        (isExcluded != null && isExcluded is! bool)) {
       throw const FormatException('horário da escala inválido');
     }
     return ServiceSlot(
@@ -91,6 +123,7 @@ class ServiceSlot {
                 ServiceDouble.fromMap(Map<String, dynamic>.from(item as Map)),
           )
           .toList(),
+      isExcluded: isExcluded as bool? ?? false,
     );
   }
 
@@ -99,6 +132,7 @@ class ServiceSlot {
     'endMinute': endMinute,
     'memberUids': memberUids,
     'doubles': doubles.map((assignment) => assignment.toMap()).toList(),
+    'isExcluded': isExcluded,
   };
 }
 
@@ -142,6 +176,7 @@ class ServiceSchedule {
     required this.p1Uid,
     required this.slots,
     required this.punishedAssignments,
+    this.temporaryMembers = const [],
   });
 
   final String dateKey;
@@ -150,6 +185,7 @@ class ServiceSchedule {
   final String p1Uid;
   final List<ServiceSlot> slots;
   final List<PunishedAssignment> punishedAssignments;
+  final List<TemporaryScheduleMember> temporaryMembers;
 
   factory ServiceSchedule.empty({
     required String dateKey,
@@ -172,6 +208,7 @@ class ServiceSchedule {
           ),
       ],
       punishedAssignments: const [],
+      temporaryMembers: const [],
     );
   }
 
@@ -188,12 +225,14 @@ class ServiceSchedule {
     final p1Uid = data['p1Uid'];
     final slots = data['slots'];
     final punishedAssignments = data['punishedAssignments'];
+    final temporaryMembers = data['temporaryMembers'];
     if (dateKey is! String ||
         city is! String ||
         intervalHours is! int ||
         p1Uid is! String ||
         slots is! List ||
-        punishedAssignments is! List) {
+        punishedAssignments is! List ||
+        (temporaryMembers != null && temporaryMembers is! List)) {
       throw const FormatException('dados da escala inválidos');
     }
     return ServiceSchedule(
@@ -214,6 +253,13 @@ class ServiceSchedule {
             ),
           )
           .toList(),
+      temporaryMembers: (temporaryMembers as List? ?? const [])
+          .map(
+            (item) => TemporaryScheduleMember.fromMap(
+              Map<String, dynamic>.from(item as Map),
+            ),
+          )
+          .toList(),
     );
   }
 
@@ -223,6 +269,7 @@ class ServiceSchedule {
     String? p1Uid,
     List<ServiceSlot>? slots,
     List<PunishedAssignment>? punishedAssignments,
+    List<TemporaryScheduleMember>? temporaryMembers,
   }) {
     return ServiceSchedule(
       dateKey: dateKey,
@@ -231,6 +278,7 @@ class ServiceSchedule {
       p1Uid: p1Uid ?? this.p1Uid,
       slots: slots ?? this.slots,
       punishedAssignments: punishedAssignments ?? this.punishedAssignments,
+      temporaryMembers: temporaryMembers ?? this.temporaryMembers,
     );
   }
 
@@ -252,10 +300,14 @@ class ServiceSchedule {
           slots[index].copyWith(
             memberUids: previous
                 .slots[(index - 1 + slots.length) % slots.length]
-                .memberUids,
+                .memberUids
+                .where((uid) => !uid.startsWith('temp:'))
+                .toList(),
+            isExcluded: false,
           ),
       ],
       punishedAssignments: const [],
+      temporaryMembers: const [],
     );
   }
 
@@ -267,6 +319,9 @@ class ServiceSchedule {
     'slots': slots.map((slot) => slot.toMap()).toList(),
     'punishedAssignments': punishedAssignments
         .map((assignment) => assignment.toMap())
+        .toList(),
+    'temporaryMembers': temporaryMembers
+        .map((member) => member.toMap())
         .toList(),
   };
 }

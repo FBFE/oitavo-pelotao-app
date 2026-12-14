@@ -43,4 +43,12 @@ da equipe podem consultar a escala; somente o P1 atual pode criá-la ou editá-l
 Ao continuar uma escala anterior, os pares ordinários avançam um intervalo
 (com o último retornando ao primeiro); dobras e punidos não são herdados.
 O app também oferece pré-visualização/geração de PDF e cópia do relatório em
-texto para WhatsApp.
+texto para WhatsApp. Horários excluídos permanecem recuperáveis na tela e
+não aparecem nos relatórios. Integrantes temporários são armazenados apenas
+na escala em que forem usados.
+
+O checklist de serviço tem modelos globais, inicialmente com lavar viaturas,
+limpar a sala de instrução e fazer o café. Novos modelos criados por um P1
+ficam disponíveis para todas as equipes; cada escala recebe as tarefas como
+“A fazer”, e o P1 designa um ou mais integrantes. O P1 e os responsáveis
+podem atualizar o estado para “A fazer”, “Em andamento” ou “Feito”.

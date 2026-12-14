@@ -8,6 +8,7 @@ import '../models/service_schedule.dart';
 import '../models/team_member.dart';
 import '../services/service_roster_report.dart';
 import '../services/service_schedule_repository.dart';
+import 'service_checklist_section.dart';
 
 class ServiceScheduleScreen extends StatefulWidget {
   const ServiceScheduleScreen({
@@ -225,14 +226,33 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
     super.dispose();
   }
 
+  Map<String, TeamMember> get _scheduleMembersByUid {
+    final members = {...widget.membersByUid};
+    for (final temporary in _schedule.temporaryMembers) {
+      members[temporary.uid] = TeamMember(
+        uid: temporary.uid,
+        fullName: temporary.fullName,
+        qra: temporary.qra,
+        teamId: widget.teamId,
+      );
+    }
+    return members;
+  }
+
   List<TeamMember> get _teamMembers =>
+      _scheduleMembersByUid.values
+          .where((member) => member.teamId == widget.teamId)
+          .toList()
+        ..sort((a, b) => a.qra.compareTo(b.qra));
+
+  List<TeamMember> get _registeredTeamMembers =>
       widget.membersByUid.values
           .where((member) => member.teamId == widget.teamId)
           .toList()
         ..sort((a, b) => a.qra.compareTo(b.qra));
 
   List<TeamMember> _membersForTeam(String teamId) =>
-      widget.membersByUid.values
+      _scheduleMembersByUid.values
           .where((member) => member.teamId == teamId)
           .toList()
         ..sort((a, b) => a.qra.compareTo(b.qra));
@@ -249,7 +269,10 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
     }
     final hasAssignments =
         _schedule.slots.any(
-          (slot) => slot.memberUids.isNotEmpty || slot.doubles.isNotEmpty,
+          (slot) =>
+              slot.isExcluded ||
+              slot.memberUids.isNotEmpty ||
+              slot.doubles.isNotEmpty,
         ) ||
         _schedule.punishedAssignments.isNotEmpty;
     if (hasAssignments) {
@@ -259,7 +282,8 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
           title: const Text('Alterar duração dos horários?'),
           content: const Text(
             'Os horários e as designações ordinárias e de dobra serão '
-            'reiniciados. As designações de punidos serão mantidas.',
+            'reiniciados e os horários excluídos serão restaurados. '
+            'Punidos e usuários temporários serão mantidos.',
           ),
           actions: [
             TextButton(
@@ -276,12 +300,16 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
       if (confirmed != true || !mounted) return;
     }
     setState(() {
-      _schedule = ServiceSchedule.empty(
-        dateKey: _schedule.dateKey,
-        teamP1Uid: widget.currentUserId,
-        city: _schedule.city,
-        intervalHours: intervalHours,
-      ).copyWith(punishedAssignments: _schedule.punishedAssignments);
+      _schedule =
+          ServiceSchedule.empty(
+            dateKey: _schedule.dateKey,
+            teamP1Uid: widget.currentUserId,
+            city: _schedule.city,
+            intervalHours: intervalHours,
+          ).copyWith(
+            punishedAssignments: _schedule.punishedAssignments,
+            temporaryMembers: _schedule.temporaryMembers,
+          );
     });
   }
 
@@ -360,7 +388,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
     final text = serviceScheduleWhatsAppText(
       teamId: widget.teamId,
       schedule: _schedule.copyWith(city: _cityController.text.trim()),
-      membersByUid: widget.membersByUid,
+      membersByUid: _scheduleMembersByUid,
     );
     try {
       await Clipboard.setData(ClipboardData(text: text));
@@ -383,7 +411,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
         builder: (context) => _SchedulePdfPreview(
           teamId: widget.teamId,
           schedule: _schedule.copyWith(city: _cityController.text.trim()),
-          membersByUid: widget.membersByUid,
+          membersByUid: _scheduleMembersByUid,
         ),
       ),
     );
@@ -423,6 +451,77 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
     });
   }
 
+  Future<void> _addTemporaryMember() async {
+    final temporary = await showDialog<TemporaryScheduleMember>(
+      context: context,
+      builder: (context) => const _TemporaryMemberDialog(),
+    );
+    if (temporary == null || !mounted) return;
+    setState(() {
+      _schedule = _schedule.copyWith(
+        temporaryMembers: [..._schedule.temporaryMembers, temporary],
+      );
+    });
+  }
+
+  Future<void> _toggleSlotExcluded(int index) async {
+    final slot = _schedule.slots[index];
+    if (!slot.isExcluded) {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Excluir horário?'),
+          content: Text(
+            '${formatServiceRange(slot.startMinute, slot.endMinute)} será '
+            'omitido do PDF e do texto do WhatsApp. Você poderá restaurá-lo '
+            'depois.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Excluir horário'),
+            ),
+          ],
+        ),
+      );
+      if (confirm != true || !mounted) return;
+    }
+    _updateSlot(index, slot.copyWith(isExcluded: !slot.isExcluded));
+  }
+
+  void _removeTemporaryMember(TemporaryScheduleMember temporary) {
+    final uid = temporary.uid;
+    final isAssigned =
+        _schedule.slots.any(
+          (slot) =>
+              slot.memberUids.contains(uid) ||
+              slot.doubles.any(
+                (assignment) => assignment.memberUids.contains(uid),
+              ),
+        ) ||
+        _schedule.punishedAssignments.any(
+          (assignment) => assignment.memberUids.contains(uid),
+        );
+    if (isAssigned) {
+      _showMessage(
+        'Remova primeiro o integrante dos horários para excluí-lo.',
+        isError: true,
+      );
+      return;
+    }
+    setState(() {
+      _schedule = _schedule.copyWith(
+        temporaryMembers: _schedule.temporaryMembers
+            .where((member) => member.id != temporary.id)
+            .toList(),
+      );
+    });
+  }
+
   void _showMessage(String message, {bool isError = false}) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -435,6 +534,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
   Map<String, int> _hoursPerMember() {
     final hours = <String, int>{};
     for (final slot in _schedule.slots) {
+      if (slot.isExcluded) continue;
       final assignedUids = <String>{
         ...slot.memberUids.where((uid) => uid.isNotEmpty),
         for (final assignment in slot.doubles)
@@ -555,7 +655,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                                   const SizedBox(height: 4),
                                   for (final entry in repeated)
                                     Text(
-                                      '${widget.membersByUid[entry.key]?.qra ?? 'Integrante'}'
+                                      '${_scheduleMembersByUid[entry.key]?.qra ?? 'Integrante'}'
                                       ' — ${entry.value} horários',
                                     ),
                                 ],
@@ -567,16 +667,60 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  _SectionTitle(
-                    title: 'Serviço ordinário',
-                    subtitle: 'Selecione a dupla de cada horário.',
+                  if (_schedule.temporaryMembers.isNotEmpty)
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Usuários temporários desta escala',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            for (final temporary in _schedule.temporaryMembers)
+                              ListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                leading: const Icon(Icons.person_add_alt_1),
+                                title: Text(temporary.fullName),
+                                subtitle: Text('${temporary.qra} · TEMPORÁRIO'),
+                                trailing: widget.isP1
+                                    ? IconButton(
+                                        tooltip: 'Excluir temporário',
+                                        onPressed: () =>
+                                            _removeTemporaryMember(temporary),
+                                        icon: const Icon(Icons.delete_outline),
+                                      )
+                                    : null,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: _SectionTitle(
+                          title: 'Serviço ordinário',
+                          subtitle: 'Selecione a dupla de cada horário.',
+                        ),
+                      ),
+                      if (widget.isP1)
+                        TextButton.icon(
+                          onPressed: _addTemporaryMember,
+                          icon: const Icon(Icons.person_add_alt_1),
+                          label: const Text('Usuário temporário'),
+                        ),
+                    ],
                   ),
                   for (var index = 0; index < _schedule.slots.length; index++)
                     _SlotCard(
                       slot: _schedule.slots[index],
                       members: members,
-                      membersByUid: widget.membersByUid,
+                      membersByUid: _scheduleMembersByUid,
                       canEdit: widget.isP1,
+                      onToggleExcluded: () => _toggleSlotExcluded(index),
                       onMemberChanged: (pairIndex, uid) {
                         final slot = _schedule.slots[index];
                         final pair = [...slot.memberUids];
@@ -645,7 +789,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                             _schedule.punishedAssignments[index].memberUids
                                 .map(
                                   (uid) =>
-                                      widget.membersByUid[uid]?.qra ??
+                                      _scheduleMembersByUid[uid]?.qra ??
                                       'Integrante removido',
                                 )
                                 .join(', '),
@@ -668,6 +812,15 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                               : null,
                         ),
                       ),
+                  ServiceChecklistSection(
+                    teamId: widget.teamId,
+                    dateKey: _schedule.dateKey,
+                    currentUserId: widget.currentUserId,
+                    isP1: widget.isP1,
+                    isScheduleSaved: _isSaved,
+                    members: _registeredTeamMembers,
+                    membersByUid: _scheduleMembersByUid,
+                  ),
                   const SizedBox(height: 16),
                   Wrap(
                     spacing: 12,
@@ -719,6 +872,7 @@ class _SlotCard extends StatelessWidget {
     required this.members,
     required this.membersByUid,
     required this.canEdit,
+    required this.onToggleExcluded,
     required this.onMemberChanged,
     required this.onAddDouble,
     required this.onRemoveDouble,
@@ -728,11 +882,15 @@ class _SlotCard extends StatelessWidget {
   final List<TeamMember> members;
   final Map<String, TeamMember> membersByUid;
   final bool canEdit;
+  final VoidCallback onToggleExcluded;
   final void Function(int pairIndex, String? uid) onMemberChanged;
   final VoidCallback onAddDouble;
   final ValueChanged<int> onRemoveDouble;
 
-  String _qra(String uid) => membersByUid[uid]?.qra ?? 'Integrante removido';
+  String _qra(String uid) {
+    final qra = membersByUid[uid]?.qra ?? 'Integrante removido';
+    return uid.startsWith('temp:') ? '$qra · TEMPORÁRIO' : qra;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -747,66 +905,121 @@ class _SlotCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              formatServiceRange(slot.startMinute, slot.endMinute),
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 10),
-            for (var index = 0; index < 2; index++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _MemberDropdown(
-                  label: 'Integrante ${index + 1}',
-                  members: members,
-                  value: pair[index].isEmpty ? null : pair[index],
-                  currentValueLabel: membersByUid[pair[index]]?.qra,
-                  excludedUid: pair[1 - index].isEmpty ? null : pair[1 - index],
-                  enabled: canEdit,
-                  onChanged: (uid) => onMemberChanged(index, uid),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    formatServiceRange(slot.startMinute, slot.endMinute),
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
                 ),
-              ),
-            for (var index = 0; index < slot.doubles.length; index++)
+                if (canEdit)
+                  IconButton(
+                    tooltip: slot.isExcluded
+                        ? 'Restaurar horário'
+                        : 'Excluir horário',
+                    onPressed: onToggleExcluded,
+                    icon: Icon(
+                      slot.isExcluded
+                          ? Icons.restore_from_trash_outlined
+                          : Icons.delete_outline,
+                    ),
+                  ),
+              ],
+            ),
+            if (slot.isExcluded)
               Container(
                 width: double.infinity,
-                margin: const EdgeInsets.only(top: 6),
-                padding: const EdgeInsets.all(10),
+                margin: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEAF1EB),
+                  color: const Color(0xFFF0F0EC),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(Icons.swap_horiz, size: 20),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'DOBRA · EQUIPE ${slot.doubles[index].teamId}\n'
-                        '${slot.doubles[index].memberUids.map(_qra).join(' · ')}',
-                      ),
-                    ),
-                    if (canEdit)
-                      IconButton(
-                        constraints: const BoxConstraints(),
-                        padding: EdgeInsets.zero,
-                        tooltip: 'Remover dobra',
-                        onPressed: () => onRemoveDouble(index),
-                        icon: const Icon(Icons.close, size: 20),
-                      ),
-                  ],
+                child: Text(
+                  canEdit
+                      ? 'HORÁRIO EXCLUÍDO · Não aparecerá no PDF nem no texto '
+                            'do WhatsApp. Use restaurar para incluí-lo novamente.'
+                      : 'HORÁRIO EXCLUÍDO DA ESCALA',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
-              ),
-            if (canEdit) ...[
+              )
+            else ...[
               const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: onAddDouble,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Adicionar dupla de dobra'),
+              if (slot.memberUids.length < 2)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF3D6),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    slot.memberUids.isEmpty
+                        ? 'A DEFINIR · Ninguém designado para este horário.'
+                        : 'A DEFINIR · Falta designar mais um integrante.',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
                 ),
-              ),
+              for (var index = 0; index < 2; index++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _MemberDropdown(
+                    label: 'Integrante ${index + 1}',
+                    members: members,
+                    value: pair[index].isEmpty ? null : pair[index],
+                    currentValueLabel: membersByUid[pair[index]]?.qra,
+                    excludedUid: pair[1 - index].isEmpty
+                        ? null
+                        : pair[1 - index],
+                    enabled: canEdit,
+                    onChanged: (uid) => onMemberChanged(index, uid),
+                  ),
+                ),
+              for (var index = 0; index < slot.doubles.length; index++)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(top: 6),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEAF1EB),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.swap_horiz, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'DOBRA · EQUIPE ${slot.doubles[index].teamId}\n'
+                          '${slot.doubles[index].memberUids.map(_qra).join(' · ')}',
+                        ),
+                      ),
+                      if (canEdit)
+                        IconButton(
+                          constraints: const BoxConstraints(),
+                          padding: EdgeInsets.zero,
+                          tooltip: 'Remover dobra',
+                          onPressed: () => onRemoveDouble(index),
+                          icon: const Icon(Icons.close, size: 20),
+                        ),
+                    ],
+                  ),
+                ),
+              if (canEdit) ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: onAddDouble,
+                    icon: const Icon(Icons.add),
+                    label: const Text('Adicionar dupla de dobra'),
+                  ),
+                ),
+              ],
             ],
           ],
         ),
@@ -864,7 +1077,12 @@ class _MemberDropdown extends StatelessWidget {
         for (final member in options)
           DropdownMenuItem<String?>(
             value: member.uid,
-            child: Text(member.qra, overflow: TextOverflow.ellipsis),
+            child: Text(
+              member.uid.startsWith('temp:')
+                  ? '${member.qra} (TEMP.)'
+                  : member.qra,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
       ],
       onChanged: enabled ? onChanged : null,
@@ -951,6 +1169,90 @@ class _DoubleAssignmentDialogState extends State<_DoubleAssignmentDialog> {
                 ),
           child: const Text('Adicionar'),
         ),
+      ],
+    );
+  }
+}
+
+class _TemporaryMemberDialog extends StatefulWidget {
+  const _TemporaryMemberDialog();
+
+  @override
+  State<_TemporaryMemberDialog> createState() => _TemporaryMemberDialogState();
+}
+
+class _TemporaryMemberDialogState extends State<_TemporaryMemberDialog> {
+  final _nameController = TextEditingController();
+  final _qraController = TextEditingController();
+  String? _errorMessage;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _qraController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final fullName = _nameController.text.trim();
+    final qraRemainder = _qraController.text.trim();
+    if (fullName.length < 3 || qraRemainder.isEmpty) {
+      setState(() => _errorMessage = 'Informe o nome completo e o QRA.');
+      return;
+    }
+    Navigator.pop(
+      context,
+      TemporaryScheduleMember(
+        id: DateTime.now().microsecondsSinceEpoch.toRadixString(36),
+        fullName: fullName,
+        qra: 'AL SD PM $qraRemainder'.toUpperCase(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Adicionar usuário temporário'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _nameController,
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(labelText: 'Nome completo'),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _qraController,
+            textCapitalization: TextCapitalization.characters,
+            decoration: const InputDecoration(
+              labelText: 'QRA',
+              prefixText: 'AL SD PM ',
+            ),
+          ),
+          if (_errorMessage != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _errorMessage!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ],
+          const SizedBox(height: 8),
+          const Text(
+            'Fica salvo somente nesta escala: não cria conta nem aparece no '
+            'diretório, e não é levado para a próxima escala.',
+            style: TextStyle(fontSize: 12),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(onPressed: _submit, child: const Text('Adicionar')),
       ],
     );
   }

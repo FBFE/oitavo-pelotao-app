@@ -463,7 +463,7 @@ class _TeamCard extends StatelessWidget {
                       onPressed: onChangeTeam,
                       icon: const Icon(Icons.swap_horiz),
                       label: Text(
-                        'Entrar na equipe $teamId',
+                        'Trocar para equipe $teamId',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),

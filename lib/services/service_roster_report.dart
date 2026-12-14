@@ -10,8 +10,10 @@ String serviceScheduleWhatsAppText({
   required ServiceSchedule schedule,
   required Map<String, TeamMember> membersByUid,
 }) {
-  String qra(String uid) =>
-      membersByUid[uid]?.qra.toUpperCase() ?? 'Integrante removido';
+  String qra(String uid) {
+    final value = membersByUid[uid]?.qra.toUpperCase() ?? 'Integrante removido';
+    return uid.startsWith('temp:') ? '$value (TEMPORÁRIO)' : value;
+  }
 
   final p1 = qra(schedule.p1Uid);
   final text = StringBuffer()
@@ -32,7 +34,7 @@ String serviceScheduleWhatsAppText({
     ..writeln(p1)
     ..writeln();
 
-  for (final slot in schedule.slots) {
+  for (final slot in schedule.slots.where((slot) => !slot.isExcluded)) {
     text
       ..writeln(
         '${formatServiceTime(slot.startMinute)}h ÀS '
@@ -64,7 +66,7 @@ String serviceScheduleWhatsAppText({
   }
 
   final doubles = <({int start, int end, String teamId, List<String> uids})>[];
-  for (final slot in schedule.slots) {
+  for (final slot in schedule.slots.where((slot) => !slot.isExcluded)) {
     for (final assignment in slot.doubles) {
       doubles.add((
         start: slot.startMinute,
@@ -116,31 +118,20 @@ Future<Uint8List> buildServiceSchedulePdf({
   final document = pw.Document(
     theme: pw.ThemeData.withFont(base: regularFont, bold: boldFont),
   );
-  final punishedRowsBySlot = <int, List<String>>{};
-  for (final assignment in schedule.punishedAssignments) {
-    final slotIndex = schedule.slots.indexWhere(
-      (slot) =>
-          assignment.startMinute >= slot.startMinute &&
-          assignment.startMinute < slot.endMinute,
-    );
-    final index = slotIndex < 0 ? schedule.slots.length - 1 : slotIndex;
-    punishedRowsBySlot
-        .putIfAbsent(index, () => [])
-        .add(
-          '${formatServiceRange(assignment.startMinute, assignment.endMinute)}\n'
-          '${assignment.memberUids.map((uid) => _qra(membersByUid, uid)).join('\n')}',
-        );
-  }
-
+  final activeSlots = schedule.slots.where((slot) => !slot.isExcluded).toList();
+  final punished = schedule.punishedAssignments;
   final effectiveCount = _effectiveCount(schedule);
-  final doubleCount = schedule.slots.fold<int>(
+  final doubleCount = activeSlots.fold<int>(
     0,
     (total, slot) => total + slot.doubles.length,
   );
-  final punishedCount = schedule.punishedAssignments.fold<int>(
+  final punishedCount = punished.fold<int>(
     0,
     (total, assignment) => total + assignment.memberUids.length,
   );
+  final rowCount = activeSlots.length > punished.length
+      ? activeSlots.length
+      : punished.length;
 
   document.addPage(
     pw.MultiPage(
@@ -218,25 +209,29 @@ Future<Uint8List> buildServiceSchedulePdf({
                 _pdfCell(doubleCount == 0 ? '0 Sem dobra' : 'Dobras'),
               ],
             ),
-            for (var index = 0; index < schedule.slots.length; index++)
+            for (var index = 0; index < rowCount; index++)
               pw.TableRow(
                 decoration: index.isEven
                     ? const pw.BoxDecoration(color: PdfColors.grey100)
                     : null,
                 children: [
                   _pdfCell(
-                    '${formatServiceRange(schedule.slots[index].startMinute, schedule.slots[index].endMinute)}\n'
-                    '${_memberQras(membersByUid, schedule.slots[index].memberUids)}',
+                    index < activeSlots.length
+                        ? '${formatServiceRange(activeSlots[index].startMinute, activeSlots[index].endMinute)}\n'
+                              '${_memberQras(membersByUid, activeSlots[index].memberUids)}'
+                        : '----------',
                   ),
                   _pdfCell(
-                    (punishedRowsBySlot[index] ?? const ['----------']).join(
-                      '\n\n',
-                    ),
+                    index < punished.length
+                        ? '${formatServiceRange(punished[index].startMinute, punished[index].endMinute)}\n'
+                              '${_memberQras(membersByUid, punished[index].memberUids)}'
+                        : '----------',
                   ),
                   _pdfCell(
-                    schedule.slots[index].doubles.isEmpty
+                    index >= activeSlots.length ||
+                            activeSlots[index].doubles.isEmpty
                         ? '----------'
-                        : schedule.slots[index].doubles
+                        : activeSlots[index].doubles
                               .map(
                                 (assignment) =>
                                     'EQUIPE ${assignment.teamId}\n'
@@ -283,14 +278,16 @@ String _memberQras(Map<String, TeamMember> membersByUid, List<String> uids) {
 }
 
 String _qra(Map<String, TeamMember> membersByUid, String uid) {
-  return membersByUid[uid]?.qra.toUpperCase() ?? 'Integrante removido';
+  final value = membersByUid[uid]?.qra.toUpperCase() ?? 'Integrante removido';
+  return uid.startsWith('temp:') ? '$value (TEMPORÁRIO)' : value;
 }
 
 int _effectiveCount(ServiceSchedule schedule) {
   return {
     schedule.p1Uid,
-    for (final slot in schedule.slots) ...slot.memberUids,
-    for (final slot in schedule.slots)
+    for (final slot in schedule.slots.where((slot) => !slot.isExcluded))
+      ...slot.memberUids,
+    for (final slot in schedule.slots.where((slot) => !slot.isExcluded))
       for (final assignment in slot.doubles) ...assignment.memberUids,
     for (final assignment in schedule.punishedAssignments)
       ...assignment.memberUids,

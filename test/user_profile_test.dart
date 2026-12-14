@@ -49,6 +49,19 @@ void main() {
     expect(formatBrazilianPhone('11987654321'), '(11) 98765-4321');
   });
 
+  test('formats and validates dates of birth in day/month/year order', () {
+    final today = DateTime(2026, 12, 13);
+
+    expect(formatBirthDateInput('13042000'), '13/04/2000');
+    expect(
+      parseBirthDate('13/04/2000', referenceDate: today),
+      DateTime(2000, 4, 13),
+    );
+    expect(parseBirthDate('00/00/0000', referenceDate: today), isNull);
+    expect(parseBirthDate('31/02/2000', referenceDate: today), isNull);
+    expect(parseBirthDate('14/12/2026', referenceDate: today), isNull);
+  });
+
   test('public team directory contains no private profile fields', () {
     final directoryEntry = TeamMember(
       uid: 'user-1',

@@ -35,11 +35,20 @@ void main() {
               ServiceSlot(
                 startMinute: index * 120,
                 endMinute: (index + 1) * 120,
-                memberUids: ['pair-$index'],
+                memberUids: index == 0
+                    ? ['pair-$index', 'temp:old']
+                    : ['pair-$index'],
                 doubles: const [
                   ServiceDouble(teamId: 'BRAVO', memberUids: ['x']),
                 ],
               ),
+          ],
+          temporaryMembers: const [
+            TemporaryScheduleMember(
+              id: 'old',
+              fullName: 'Temporário',
+              qra: 'AL SD PM TEMPORÁRIO',
+            ),
           ],
           punishedAssignments: const [
             PunishedAssignment(
@@ -58,6 +67,34 @@ void main() {
     expect(next.slots[1].memberUids, ['pair-0']);
     expect(next.slots.first.doubles, isEmpty);
     expect(next.punishedAssignments, isEmpty);
+    expect(next.temporaryMembers, isEmpty);
+  });
+
+  test('omits deleted time slots from the WhatsApp report', () {
+    final schedule =
+        ServiceSchedule.empty(dateKey: '2026-11-28', teamP1Uid: 'p1').copyWith(
+          slots: [
+            ServiceSlot(
+              startMinute: 0,
+              endMinute: 120,
+              memberUids: const [],
+              isExcluded: true,
+            ),
+            ...ServiceSchedule.empty(
+              dateKey: '2026-11-28',
+              teamP1Uid: 'p1',
+            ).slots.skip(1),
+          ],
+        );
+
+    final report = serviceScheduleWhatsAppText(
+      teamId: 'ALFA',
+      schedule: schedule,
+      membersByUid: const {},
+    );
+
+    expect(report, isNot(contains('06:00h ÀS 08:00h')));
+    expect(report, contains('08:00h ÀS 10:00h'));
   });
 
   test('produces the WhatsApp report and a valid PDF document', () async {

@@ -138,3 +138,35 @@ String formatDate(DateTime date) {
   final month = date.month.toString().padLeft(2, '0');
   return '$day/$month/${date.year}';
 }
+
+String formatBirthDateInput(String value) {
+  final digits = digitsOnly(value);
+  final limited = digits.substring(0, digits.length > 8 ? 8 : digits.length);
+  if (limited.length > 4) {
+    return '${limited.substring(0, 2)}/${limited.substring(2, 4)}/'
+        '${limited.substring(4)}';
+  }
+  if (limited.length > 2) {
+    return '${limited.substring(0, 2)}/${limited.substring(2)}';
+  }
+  return limited;
+}
+
+DateTime? parseBirthDate(String value, {DateTime? referenceDate}) {
+  final match = RegExp(r'^(\d{2})/(\d{2})/(\d{4})$').firstMatch(value.trim());
+  if (match == null) return null;
+
+  final day = int.parse(match[1]!);
+  final month = int.parse(match[2]!);
+  final year = int.parse(match[3]!);
+  if (year < 1900) return null;
+
+  final date = DateTime(year, month, day);
+  if (date.year != year || date.month != month || date.day != day) {
+    return null;
+  }
+  final today = referenceDate ?? DateTime.now();
+  final lastAllowedDate = DateTime(today.year, today.month, today.day);
+  if (date.isAfter(lastAllowedDate)) return null;
+  return date;
+}

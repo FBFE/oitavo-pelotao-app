@@ -101,6 +101,7 @@ service cloud.firestore {
           'p1Uid',
           'slots',
           'punishedAssignments',
+          'temporaryMembers',
           'createdAt',
           'updatedAt'
         ])
@@ -122,7 +123,60 @@ service cloud.firestore {
           )
         )
         && request.resource.data.punishedAssignments is list
+        && (
+          !request.resource.data.keys().hasAny(['temporaryMembers'])
+          || request.resource.data.temporaryMembers is list
+        )
         && request.resource.data.p1Uid == request.auth.uid
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    function validTaskTemplate() {
+      return request.resource.data.keys().hasAll([
+          'title',
+          'createdByUid',
+          'createdByTeamId',
+          'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'title',
+          'createdByUid',
+          'createdByTeamId',
+          'createdAt'
+        ])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 100
+        && request.resource.data.createdByUid == request.auth.uid
+        && validTeam(request.resource.data.createdByTeamId)
+        && isP1Of(request.resource.data.createdByTeamId)
+        && request.resource.data.createdAt is timestamp;
+    }
+
+    function validChecklistTask(taskId) {
+      return request.resource.data.keys().hasAll([
+          'templateId',
+          'title',
+          'assignedUids',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'templateId',
+          'title',
+          'assignedUids',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.templateId == taskId
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 100
+        && request.resource.data.assignedUids is list
+        && request.resource.data.status in ['todo', 'inProgress', 'done']
         && request.resource.data.createdAt is timestamp
         && request.resource.data.updatedAt == request.time;
     }
@@ -173,6 +227,12 @@ service cloud.firestore {
         )
         && getAfter(privateProfilePath(request.auth.uid)).data.cpf == cpf;
       allow read, update, delete: if false;
+    }
+
+    match /serviceTaskTemplates/{templateId} {
+      allow get, list: if signedIn();
+      allow create: if signedIn() && validTaskTemplate();
+      allow update, delete: if false;
     }
 
     match /directory/{uid} {
@@ -233,6 +293,29 @@ service cloud.firestore {
           && isP1Of(teamId)
           && validSchedule(scheduleId);
         allow delete: if false;
+
+        match /checklist/{taskId} {
+          allow get, list: if isMemberOf(teamId);
+          allow create: if isP1Of(teamId)
+            && validChecklistTask(taskId);
+          allow update: if (
+              isP1Of(teamId)
+              && validChecklistTask(taskId)
+              && request.resource.data.createdAt == resource.data.createdAt
+            )
+            || (
+              isMemberOf(teamId)
+              && request.auth.uid in resource.data.assignedUids
+              && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['status', 'updatedAt'])
+              && request.resource.data.templateId == resource.data.templateId
+              && request.resource.data.title == resource.data.title
+              && request.resource.data.assignedUids == resource.data.assignedUids
+              && request.resource.data.status in ['todo', 'inProgress', 'done']
+              && request.resource.data.updatedAt == request.time
+            );
+          allow delete: if isP1Of(teamId);
+        }
       }
     }
   }

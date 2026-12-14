@@ -307,15 +307,22 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   Widget _birthDateField() {
     return TextFormField(
       controller: _birthDateController,
-      readOnly: true,
-      onTap: _selectBirthDate,
-      decoration: const InputDecoration(
+      keyboardType: TextInputType.number,
+      inputFormatters: [_maskFormatter(formatBirthDateInput, maxLength: 8)],
+      onChanged: (value) => _birthDate = parseBirthDate(value),
+      decoration: InputDecoration(
         labelText: 'Data de nascimento',
         hintText: 'DD/MM/AAAA',
-        prefixIcon: Icon(Icons.calendar_today_outlined),
+        prefixIcon: const Icon(Icons.calendar_today_outlined),
+        suffixIcon: IconButton(
+          tooltip: 'Selecionar no calendário',
+          onPressed: _selectBirthDate,
+          icon: const Icon(Icons.edit_calendar_outlined),
+        ),
       ),
-      validator: (value) =>
-          value == null || value.isEmpty ? 'Selecione sua data.' : null,
+      validator: (value) => parseBirthDate(value ?? '') == null
+          ? 'Informe uma data válida no formato DD/MM/AAAA.'
+          : null,
     );
   }
 
