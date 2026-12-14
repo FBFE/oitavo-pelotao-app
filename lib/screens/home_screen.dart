@@ -257,7 +257,10 @@ class _HomeScreenState extends State<HomeScreen> {
           return CourseGradesScreen(profile: widget.profile);
         }
         if (_selectedIndex == 3) {
-          return CourseRankingScreen(members: members);
+          return CourseRankingScreen(
+            members: members,
+            currentUserId: widget.profile.uid,
+          );
         }
         if (_selectedIndex == 4) {
           return LeadershipScreen(
@@ -367,9 +370,7 @@ class _TeamsPage extends StatelessWidget {
                               const SizedBox(height: 8),
                               Text(
                                 'Equipes - Escala de Serviço',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .headlineSmall
+                                style: Theme.of(context).textTheme.headlineSmall
                                     ?.copyWith(
                                       color: Colors.white,
                                       fontWeight: FontWeight.w700,

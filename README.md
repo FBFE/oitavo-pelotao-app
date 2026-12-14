@@ -86,7 +86,8 @@ uma disciplina de 75 horas; as três linhas da planilha são consolidadas sem
 reaproveitar as notas da linha antiga. Atividades Complementares, EaD-EPT e
 TCC permanecem sem cálculo automático.
 
-A situação é calculada sem arredondamento: nota zero indica “Não cursada”,
+A situação é calculada sem arredondamento: avaliações parciais indicam “Em
+andamento”; com todas as avaliações exigidas, nota zero indica “Não cursada”,
 nota acima de 7 indica “Aprovado” e nota até 7 indica “Reprovado”. A média do
 curso é a média simples das notas aprovadas. O menu **Classificação** mostra
 QRA, média com dez casas decimais e a variação de posição desde a atualização

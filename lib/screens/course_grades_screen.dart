@@ -205,9 +205,9 @@ class _CourseGradesScreenState extends State<CourseGradesScreen> {
                       ),
                       const SizedBox(height: 8),
                       const Text(
-                        'Informe suas avaliações de 0 a 10. A nota final e a '
-                        'situação são recalculadas enquanto você edita; '
-                        'salve para atualizar sua posição no ranking.',
+                        'Preencha suas avaliações na tabela. Notas e situação '
+                        'são atualizadas automaticamente; salve para publicar '
+                        'sua média na classificação geral.',
                       ),
                       const SizedBox(height: 20),
                       _AverageSummary(
@@ -217,11 +217,46 @@ class _CourseGradesScreenState extends State<CourseGradesScreen> {
                         onSave: _save,
                       ),
                       const SizedBox(height: 20),
-                      for (final course in courseCatalog)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: _courseCard(course),
+                      Card(
+                        clipBehavior: Clip.antiAlias,
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: DataTable(
+                            columnSpacing: 20,
+                            headingRowHeight: 54,
+                            dataRowMinHeight: 74,
+                            dataRowMaxHeight: 86,
+                            headingRowColor: const WidgetStatePropertyAll(
+                              Color(0xFFE7ECE6),
+                            ),
+                            columns: const [
+                              DataColumn(
+                                label: SizedBox(
+                                  width: 250,
+                                  child: Text('Disciplina'),
+                                ),
+                              ),
+                              DataColumn(
+                                numeric: true,
+                                label: Text('Carga horária'),
+                              ),
+                              DataColumn(label: Text('VC1')),
+                              DataColumn(label: Text('VC2')),
+                              DataColumn(label: Text('VF')),
+                              DataColumn(
+                                numeric: true,
+                                label: Text('Nota final'),
+                              ),
+                              DataColumn(label: Text('Situação')),
+                            ],
+                            rows: [
+                              for (final course in courseCatalog)
+                                _courseRow(course),
+                            ],
+                          ),
                         ),
+                      ),
+                      const SizedBox(height: 16),
                       Align(
                         alignment: Alignment.centerRight,
                         child: FilledButton.icon(
@@ -248,97 +283,110 @@ class _CourseGradesScreenState extends State<CourseGradesScreen> {
     );
   }
 
-  Widget _courseCard(CourseDefinition course) {
+  DataRow _courseRow(CourseDefinition course) {
     final scores = _scores[course.id] ?? const CourseScores();
     final grade = calculateCourseGrade(course, scores);
-    final situation = courseSituation(course, grade);
-    final fields = <(String, String)>[
-      ('vc1', 'VC1'),
-      if (course.model == CourseCalculationModel.twoVcAndVf ||
-          course.id == 'metodologia_pesquisa' ||
-          course.model == CourseCalculationModel.none)
-        (
-          'vc2',
-          course.id == 'metodologia_pesquisa' ? 'VC2 (não usada)' : 'VC2',
-        ),
-      if (course.hasAutomaticCalculation ||
-          course.model == CourseCalculationModel.none)
-        ('vf', 'VF'),
-    ];
+    final situation = courseSituation(course, scores);
 
-    return Card(
-      child: ExpansionTile(
-        tilePadding: const EdgeInsets.symmetric(horizontal: 16),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        title: Text(
-          course.name,
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        subtitle: Text(
-          '${course.hours}h • ${formatCourseGrade(grade)} • $situation',
-        ),
-        children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              course.formula,
-              style: Theme.of(context).textTheme.bodySmall,
+    return DataRow(
+      cells: [
+        DataCell(
+          SizedBox(
+            width: 250,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  course.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  course.formula,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: const Color(0xFF626A64)),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 12),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final fieldWidth = constraints.maxWidth >= 500 ? 150.0 : 100.0;
-              return Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  for (final (field, label) in fields)
-                    SizedBox(
-                      width: fieldWidth,
-                      child: TextFormField(
-                        controller: _controllers['${course.id}.$field'],
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]')),
-                        ],
-                        decoration: InputDecoration(labelText: label),
-                        validator: (value) =>
-                            _isValidScoreInput(value) ? null : 'Use 0 a 10',
-                        onChanged: (value) =>
-                            _scoreChanged(course.id, field, value),
-                      ),
-                    ),
-                ],
-              );
-            },
+        ),
+        DataCell(Text('${course.hours} h')),
+        DataCell(_scoreInput(course, 'vc1')),
+        DataCell(
+          _supportsScoreField(course, 'vc2')
+              ? _scoreInput(course, 'vc2')
+              : const _NotApplicableCell(),
+        ),
+        DataCell(
+          _supportsScoreField(course, 'vf')
+              ? _scoreInput(course, 'vf')
+              : const _NotApplicableCell(),
+        ),
+        DataCell(
+          Align(
+            alignment: Alignment.centerRight,
+            child: Text(
+              course.hasAutomaticCalculation ? formatCourseGrade(grade) : '—',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  course.hasAutomaticCalculation
-                      ? 'Nota final: ${formatCourseGrade(grade)}'
-                      : 'Nota final: sem cálculo automático',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ),
-              _SituationChip(situation: situation),
-            ],
-          ),
+        ),
+        DataCell(_SituationChip(situation: situation)),
+      ],
+    );
+  }
+
+  bool _supportsScoreField(CourseDefinition course, String field) {
+    if (course.model == CourseCalculationModel.none) return true;
+    if (field == 'vc1') return true;
+    if (field == 'vf') return course.hasAutomaticCalculation;
+    return course.model == CourseCalculationModel.twoVcAndVf ||
+        course.id == 'metodologia_pesquisa';
+  }
+
+  Widget _scoreInput(CourseDefinition course, String field) {
+    final label = field == 'vc2' && course.id == 'metodologia_pesquisa'
+        ? 'Não usada'
+        : '0–10';
+    return SizedBox(
+      width: 82,
+      child: TextFormField(
+        controller: _controllers['${course.id}.$field'],
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        inputFormatters: [
+          FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]')),
         ],
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 14),
+        decoration: InputDecoration(
+          hintText: label,
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 8,
+            vertical: 12,
+          ),
+        ),
+        validator: (value) => _isValidScoreInput(value) ? null : 'Use 0 a 10',
+        onChanged: (value) => _scoreChanged(course.id, field, value),
       ),
     );
   }
 }
 
 class CourseRankingScreen extends StatelessWidget {
-  const CourseRankingScreen({required this.members, super.key});
+  const CourseRankingScreen({
+    required this.members,
+    required this.currentUserId,
+    super.key,
+  });
 
   final List<TeamMember> members;
+  final String currentUserId;
 
   @override
   Widget build(BuildContext context) {
@@ -385,16 +433,79 @@ class CourseRankingScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 8),
                       const Text(
-                        'Média das disciplinas aprovadas. A classificação '
-                        'e as mudanças de posição são atualizadas ao salvar '
-                        'novas notas.',
+                        'Média das disciplinas aprovadas. As notas detalhadas '
+                        'são privadas; esta tela compartilha somente o QRA, '
+                        'a média e a movimentação no ranking.',
                       ),
                       const SizedBox(height: 20),
-                      for (final entry in ranking)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _RankingCard(entry: entry),
+                      Card(
+                        clipBehavior: Clip.antiAlias,
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: DataTable(
+                            columnSpacing: 28,
+                            headingRowHeight: 54,
+                            dataRowMinHeight: 62,
+                            headingRowColor: const WidgetStatePropertyAll(
+                              Color(0xFFE7ECE6),
+                            ),
+                            columns: const [
+                              DataColumn(numeric: true, label: Text('Posição')),
+                              DataColumn(
+                                label: SizedBox(width: 220, child: Text('QRA')),
+                              ),
+                              DataColumn(
+                                numeric: true,
+                                label: Text('Média geral'),
+                              ),
+                              DataColumn(label: Text('Movimentação')),
+                            ],
+                            rows: [
+                              for (final entry in ranking)
+                                DataRow(
+                                  cells: [
+                                    DataCell(
+                                      Text(
+                                        '${entry.position}',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                    DataCell(
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(entry.member.qra),
+                                          if (entry.member.uid ==
+                                              currentUserId) ...[
+                                            const SizedBox(width: 8),
+                                            const _CurrentUserTag(),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                    DataCell(
+                                      Align(
+                                        alignment: Alignment.centerRight,
+                                        child: Text(
+                                          formatCourseGrade(
+                                            entry.average,
+                                            decimalPlaces: 10,
+                                          ),
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    DataCell(_MovementCell(entry: entry)),
+                                  ],
+                                ),
+                            ],
+                          ),
                         ),
+                      ),
                     ],
                   ),
                 ),
@@ -411,6 +522,27 @@ class CourseRankingScreen extends StatelessWidget {
       },
     );
   }
+}
+
+class _CurrentUserTag extends StatelessWidget {
+  const _CurrentUserTag();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: const Color(0xFFE7ECE6),
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: const Text(
+      'Você',
+      style: TextStyle(
+        color: Color(0xFF1F3A32),
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
 }
 
 class _AverageSummary extends StatelessWidget {
@@ -465,8 +597,8 @@ class _AverageSummary extends StatelessWidget {
   }
 }
 
-class _RankingCard extends StatelessWidget {
-  const _RankingCard({required this.entry});
+class _MovementCell extends StatelessWidget {
+  const _MovementCell({required this.entry});
 
   final RankedCourseMember entry;
 
@@ -486,36 +618,32 @@ class _RankingCard extends StatelessWidget {
       _ => (Icons.horizontal_rule, const Color(0xFF626A64), 'Estável'),
     };
 
-    return Card(
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: const Color(0xFFE7ECE6),
-          child: Text(
-            '${entry.position}',
-            style: const TextStyle(
-              color: Color(0xFF1F3A32),
-              fontWeight: FontWeight.w700,
-            ),
+    return SizedBox(
+      width: 150,
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(color: color, fontWeight: FontWeight.w600),
           ),
-        ),
-        title: Text(
-          entry.member.qra,
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        subtitle: Row(
-          children: [
-            Icon(icon, size: 18, color: color),
-            const SizedBox(width: 4),
-            Text(label, style: TextStyle(color: color)),
-          ],
-        ),
-        trailing: Text(
-          formatCourseGrade(entry.average, decimalPlaces: 10),
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
+        ],
       ),
     );
   }
+}
+
+class _NotApplicableCell extends StatelessWidget {
+  const _NotApplicableCell();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(
+    width: 82,
+    child: Center(
+      child: Text('—', style: TextStyle(color: Color(0xFF858B86))),
+    ),
+  );
 }
 
 class _SituationChip extends StatelessWidget {
@@ -528,7 +656,7 @@ class _SituationChip extends StatelessWidget {
     final color = switch (situation) {
       'Aprovado' => const Color(0xFF2E7D32),
       'Reprovado' => const Color(0xFFC62828),
-      'Sem fórmula' => const Color(0xFF4E6175),
+      'Em andamento' => const Color(0xFF9A6700),
       _ => const Color(0xFF626A64),
     };
     return Chip(

@@ -311,8 +311,24 @@ double calculateCourseGrade(CourseDefinition course, CourseScores scores) {
   };
 }
 
-String courseSituation(CourseDefinition course, double grade) {
-  if (!course.hasAutomaticCalculation) return 'Sem fórmula';
+String courseSituation(CourseDefinition course, CourseScores scores) {
+  final hasAnyRelevantScore = switch (course.model) {
+    CourseCalculationModel.vcAndVf => scores.vc1 != null || scores.vf != null,
+    CourseCalculationModel.twoVcAndVf =>
+      scores.vc1 != null || scores.vc2 != null || scores.vf != null,
+    CourseCalculationModel.none =>
+      scores.vc1 != null || scores.vc2 != null || scores.vf != null,
+  };
+  if (!hasAnyRelevantScore) return 'Não cursada';
+  if (!course.hasAutomaticCalculation) return 'Em andamento';
+
+  final hasAllRequiredScores =
+      scores.vc1 != null &&
+      scores.vf != null &&
+      (course.model != CourseCalculationModel.twoVcAndVf || scores.vc2 != null);
+  if (!hasAllRequiredScores) return 'Em andamento';
+
+  final grade = calculateCourseGrade(course, scores);
   if (grade == 0) return 'Não cursada';
   if (grade > 7) return 'Aprovado';
   return 'Reprovado';

@@ -43,22 +43,36 @@ void main() {
             .hours,
         75,
       );
+      final methodology = courseCatalog.firstWhere(
+        (course) => course.id == 'metodologia_pesquisa',
+      );
+      final pop2 = courseCatalog.firstWhere((course) => course.id == 'pop_2');
+      expect(
+        courseSituation(methodology, const CourseScores(vc1: 8)),
+        'Em andamento',
+      );
+      expect(
+        courseSituation(methodology, const CourseScores(vc2: 10)),
+        'Não cursada',
+      );
+      expect(
+        courseSituation(pop2, const CourseScores(vc1: 8, vf: 9)),
+        'Em andamento',
+      );
       final withoutFormula = courseCatalog.where(
         (course) => !course.hasAutomaticCalculation,
       );
       expect(withoutFormula, hasLength(3));
       for (final course in withoutFormula) {
         expect(
-          courseSituation(
-            course,
-            calculateCourseGrade(
-              course,
-              const CourseScores(vc1: 10, vc2: 10, vf: 10),
-            ),
-          ),
-          'Sem fórmula',
+          courseSituation(course, const CourseScores(vc1: 10, vc2: 10, vf: 10)),
+          'Em andamento',
         );
       }
+      expect(
+        courseSituation(withoutFormula.first, const CourseScores()),
+        'Não cursada',
+      );
     },
   );
 
@@ -80,13 +94,22 @@ void main() {
         failedCourse.id: const CourseScores(vc1: 7, vf: 7),
       };
 
-      expect(courseSituation(failedCourse, 7), 'Reprovado');
+      expect(
+        courseSituation(failedCourse, const CourseScores(vc1: 7, vf: 7)),
+        'Reprovado',
+      );
       final justAbovePassing = calculateCourseGrade(
         failedCourse,
         const CourseScores(vc1: 7.00001, vf: 7.00001),
       );
       expect(formatCourseGrade(justAbovePassing), '7,00');
-      expect(courseSituation(failedCourse, justAbovePassing), 'Aprovado');
+      expect(
+        courseSituation(
+          failedCourse,
+          const CourseScores(vc1: 7.00001, vf: 7.00001),
+        ),
+        'Aprovado',
+      );
       expect(calculateCourseAverage(scores), closeTo(9.635714285714285, 1e-12));
       expect(
         calculateCourseAverage({
