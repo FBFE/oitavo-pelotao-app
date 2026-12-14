@@ -452,6 +452,23 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
     });
   }
 
+  Future<void> _editPunished(int index) async {
+    final assignment = await showDialog<PunishedAssignment>(
+      context: context,
+      builder: (context) => _PunishedAssignmentDialog(
+        members: _teamMembers,
+        assignment: _schedule.punishedAssignments[index],
+      ),
+    );
+    if (assignment == null || !mounted) return;
+    final assignments = [..._schedule.punishedAssignments]
+      ..[index] = assignment
+      ..sort((a, b) => a.startMinute.compareTo(b.startMinute));
+    setState(() {
+      _schedule = _schedule.copyWith(punishedAssignments: assignments);
+    });
+  }
+
   Future<void> _addTemporaryMember() async {
     final temporary = await showDialog<TemporaryScheduleMember>(
       context: context,
@@ -780,6 +797,9 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                       Card(
                         child: ListTile(
                           leading: const Icon(Icons.schedule),
+                          onTap: widget.isP1
+                              ? () => _editPunished(index)
+                              : null,
                           title: Text(
                             formatServiceRange(
                               _schedule.punishedAssignments[index].startMinute,
@@ -796,19 +816,29 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                                 .join(', '),
                           ),
                           trailing: widget.isP1
-                              ? IconButton(
-                                  tooltip: 'Remover',
-                                  onPressed: () {
-                                    final assignments = [
-                                      ..._schedule.punishedAssignments,
-                                    ]..removeAt(index);
-                                    setState(
-                                      () => _schedule = _schedule.copyWith(
-                                        punishedAssignments: assignments,
-                                      ),
-                                    );
-                                  },
-                                  icon: const Icon(Icons.delete_outline),
+                              ? Wrap(
+                                  spacing: 4,
+                                  children: [
+                                    IconButton(
+                                      tooltip: 'Editar horário e integrantes',
+                                      onPressed: () => _editPunished(index),
+                                      icon: const Icon(Icons.edit_outlined),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Remover',
+                                      onPressed: () {
+                                        final assignments = [
+                                          ..._schedule.punishedAssignments,
+                                        ]..removeAt(index);
+                                        setState(
+                                          () => _schedule = _schedule.copyWith(
+                                            punishedAssignments: assignments,
+                                          ),
+                                        );
+                                      },
+                                      icon: const Icon(Icons.delete_outline),
+                                    ),
+                                  ],
                                 )
                               : null,
                         ),
@@ -1260,9 +1290,13 @@ class _TemporaryMemberDialogState extends State<_TemporaryMemberDialog> {
 }
 
 class _PunishedAssignmentDialog extends StatefulWidget {
-  const _PunishedAssignmentDialog({required this.members});
+  const _PunishedAssignmentDialog({
+    required this.members,
+    this.assignment,
+  });
 
   final List<TeamMember> members;
+  final PunishedAssignment? assignment;
 
   @override
   State<_PunishedAssignmentDialog> createState() =>
@@ -1270,13 +1304,31 @@ class _PunishedAssignmentDialog extends StatefulWidget {
 }
 
 class _PunishedAssignmentDialogState extends State<_PunishedAssignmentDialog> {
-  TimeOfDay _start = const TimeOfDay(hour: 13, minute: 0);
-  TimeOfDay _end = const TimeOfDay(hour: 17, minute: 0);
-  final Set<String> _selected = {};
+  late TimeOfDay _start;
+  late TimeOfDay _end;
+  late final Set<String> _selected;
   String? _validationMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    final assignment = widget.assignment;
+    _start = assignment == null
+        ? const TimeOfDay(hour: 13, minute: 0)
+        : _fromOffset(assignment.startMinute);
+    _end = assignment == null
+        ? const TimeOfDay(hour: 17, minute: 0)
+        : _fromOffset(assignment.endMinute);
+    _selected = assignment?.memberUids.toSet() ?? {};
+  }
 
   int _toOffset(TimeOfDay time) =>
       (time.hour * 60 + time.minute - 360 + 1440) % 1440;
+
+  TimeOfDay _fromOffset(int minuteOffset) {
+    final minutes = (minuteOffset + 360) % 1440;
+    return TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60);
+  }
 
   Future<void> _selectTime({required bool start}) async {
     final selected = await showTimePicker(
@@ -1325,7 +1377,7 @@ class _PunishedAssignmentDialogState extends State<_PunishedAssignmentDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Designar punidos'),
+      title: Text(widget.assignment == null ? 'Designar punidos' : 'Editar punidos'),
       content: SizedBox(
         width: 440,
         child: SingleChildScrollView(
@@ -1395,7 +1447,10 @@ class _PunishedAssignmentDialogState extends State<_PunishedAssignmentDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancelar'),
         ),
-        FilledButton(onPressed: _submit, child: const Text('Adicionar')),
+        FilledButton(
+          onPressed: _submit,
+          child: Text(widget.assignment == null ? 'Adicionar' : 'Salvar alterações'),
+        ),
       ],
     );
   }

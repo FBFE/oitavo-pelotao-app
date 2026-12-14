@@ -108,6 +108,35 @@ void main() {
     expect(report, contains('08:00h ÀS 10:00h'));
   });
 
+  test('omits unassigned punished periods from reports', () async {
+    final schedule =
+        ServiceSchedule.empty(dateKey: '2026-11-28', teamP1Uid: 'p1').copyWith(
+          punishedAssignments: const [
+            PunishedAssignment(
+              startMinute: 420,
+              endMinute: 660,
+              memberUids: [],
+            ),
+          ],
+        );
+
+    final report = serviceScheduleWhatsAppText(
+      teamId: 'ALFA',
+      schedule: schedule,
+      membersByUid: const {},
+    );
+    final pdf = await buildServiceSchedulePdf(
+      teamId: 'ALFA',
+      schedule: schedule,
+      membersByUid: const {},
+    );
+
+    expect(report, isNot(contains('PUNIDOS')));
+    expect(report, isNot(contains('13:00h ÀS 17:00h')));
+    expect(report, isNot(contains('0 Sem punidos')));
+    expect(String.fromCharCodes(pdf.take(4)), '%PDF');
+  });
+
   test('produces the WhatsApp report and a valid PDF document', () async {
     const p1 = TeamMember(
       uid: 'p1',

@@ -64,8 +64,8 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/fonts/DejaVuSans.ttf
-    - assets/fonts/DejaVuSans-Bold.ttf
+    - assets/fonts/
+    - assets/images/brasao_pmmt.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:

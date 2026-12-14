@@ -51,10 +51,10 @@ String serviceScheduleWhatsAppText({
   final punished = schedule.punishedAssignments
       .where((assignment) => assignment.memberUids.isNotEmpty)
       .toList();
-  text.writeln('PUNIDOS');
-  if (punished.isEmpty) {
-    text.writeln('0 Sem punidos');
-  } else {
+  if (punished.isNotEmpty) {
+    text
+      ..writeln('PUNIDOS')
+      ..writeln();
     for (final assignment in punished) {
       text
         ..writeln(
@@ -115,11 +115,21 @@ Future<Uint8List> buildServiceSchedulePdf({
   final boldFont = pw.Font.ttf(
     await rootBundle.load('assets/fonts/DejaVuSans-Bold.ttf'),
   );
+  final crestData = await rootBundle.load('assets/images/brasao_pmmt.png');
+  final crest = pw.MemoryImage(
+    crestData.buffer.asUint8List(
+      crestData.offsetInBytes,
+      crestData.lengthInBytes,
+    ),
+  );
   final document = pw.Document(
     theme: pw.ThemeData.withFont(base: regularFont, bold: boldFont),
   );
   final activeSlots = schedule.slots.where((slot) => !slot.isExcluded).toList();
-  final punished = schedule.punishedAssignments;
+  final punished = schedule.punishedAssignments
+      .where((assignment) => assignment.memberUids.isNotEmpty)
+      .toList();
+  final hasPunished = punished.isNotEmpty;
   final effectiveCount = _effectiveCount(schedule);
   final doubleCount = activeSlots.fold<int>(
     0,
@@ -132,6 +142,12 @@ Future<Uint8List> buildServiceSchedulePdf({
   final rowCount = activeSlots.length > punished.length
       ? activeSlots.length
       : punished.length;
+  final doubleColumnIndex = hasPunished ? 2 : 1;
+  final columnWidths = <int, pw.TableColumnWidth>{
+    0: const pw.FlexColumnWidth(1.35),
+    if (hasPunished) 1: const pw.FlexColumnWidth(1),
+    doubleColumnIndex: const pw.FlexColumnWidth(1.2),
+  };
 
   document.addPage(
     pw.MultiPage(
@@ -139,18 +155,32 @@ Future<Uint8List> buildServiceSchedulePdf({
       margin: const pw.EdgeInsets.all(24),
       header: (context) => pw.Column(
         children: [
-          pw.Text(
-            'Estado de Mato Grosso\n'
-            'Secretaria de Segurança Pública\n'
-            'Polícia Militar\n'
-            '9º Comando Regional\n'
-            '8º Pelotão, 35° CFSD',
-            textAlign: pw.TextAlign.center,
-            style: pw.TextStyle(
-              fontSize: 12,
-              fontWeight: pw.FontWeight.bold,
-              lineSpacing: 3,
-            ),
+          pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.center,
+            children: [
+              pw.SizedBox(
+                width: 52,
+                height: 58,
+                child: pw.Image(crest, fit: pw.BoxFit.contain),
+              ),
+              pw.SizedBox(width: 8),
+              pw.Expanded(
+                child: pw.Text(
+                  'Estado de Mato Grosso\n'
+                  'Secretaria de Segurança Pública\n'
+                  'Polícia Militar\n'
+                  '9º Comando Regional\n'
+                  '8º Pelotão, 35° CFSD',
+                  textAlign: pw.TextAlign.center,
+                  style: pw.TextStyle(
+                    fontSize: 12,
+                    fontWeight: pw.FontWeight.bold,
+                    lineSpacing: 3,
+                  ),
+                ),
+              ),
+              pw.SizedBox(width: 60),
+            ],
           ),
           pw.SizedBox(height: 14),
           pw.Row(
@@ -176,21 +206,18 @@ Future<Uint8List> buildServiceSchedulePdf({
       build: (context) => [
         pw.Table(
           border: pw.TableBorder.all(color: PdfColors.grey700, width: 0.6),
-          columnWidths: const {
-            0: pw.FlexColumnWidth(1.35),
-            1: pw.FlexColumnWidth(1),
-            2: pw.FlexColumnWidth(1.2),
-          },
+          columnWidths: columnWidths,
           children: [
             pw.TableRow(
               decoration: const pw.BoxDecoration(color: PdfColors.grey300),
               children: [
                 _pdfCell('SERVIÇO ORDINÁRIO', bold: true, centered: true),
-                _pdfCell(
-                  'PUNIDOS ($punishedCount)',
-                  bold: true,
-                  centered: true,
-                ),
+                if (hasPunished)
+                  _pdfCell(
+                    'PUNIDOS ($punishedCount)',
+                    bold: true,
+                    centered: true,
+                  ),
                 _pdfCell(
                   'DOBRA DE SERVIÇO ($doubleCount)',
                   bold: true,
@@ -205,7 +232,7 @@ Future<Uint8List> buildServiceSchedulePdf({
                   'P1  ${_qra(membersByUid, schedule.p1Uid)}',
                   bold: true,
                 ),
-                _pdfCell(punishedCount == 0 ? '0 Sem punidos' : 'Punidos'),
+                if (hasPunished) _pdfCell('Punidos'),
                 _pdfCell(doubleCount == 0 ? '0 Sem dobra' : 'Dobras'),
               ],
             ),
@@ -221,12 +248,13 @@ Future<Uint8List> buildServiceSchedulePdf({
                               '${_memberQras(membersByUid, activeSlots[index].memberUids)}'
                         : '----------',
                   ),
-                  _pdfCell(
-                    index < punished.length
-                        ? '${formatServiceRange(punished[index].startMinute, punished[index].endMinute)}\n'
-                              '${_memberQras(membersByUid, punished[index].memberUids)}'
-                        : '----------',
-                  ),
+                  if (hasPunished)
+                    _pdfCell(
+                      index < punished.length
+                          ? '${formatServiceRange(punished[index].startMinute, punished[index].endMinute)}\n'
+                                '${_memberQras(membersByUid, punished[index].memberUids)}'
+                          : '',
+                    ),
                   _pdfCell(
                     index >= activeSlots.length ||
                             activeSlots[index].doubles.isEmpty
@@ -245,7 +273,8 @@ Future<Uint8List> buildServiceSchedulePdf({
               decoration: const pw.BoxDecoration(color: PdfColors.grey200),
               children: [
                 _pdfCell('$effectiveCount  Efetivo de serviço', bold: true),
-                _pdfCell('$punishedCount  Efetivo punido', bold: true),
+                if (hasPunished)
+                  _pdfCell('$punishedCount  Efetivo punido', bold: true),
                 _pdfCell('$doubleCount  Duplas de dobra', bold: true),
               ],
             ),
