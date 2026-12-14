@@ -47,6 +47,12 @@ O P1 atual pode salvar uma escala por equipe e data em
 dobra de outras equipes e períodos personalizados para punidos. Integrantes
 da equipe podem consultar a escala; somente o P1 atual pode criá-la ou editá-la.
 
+No menu da equipe, o P1 pode cadastrar duplas fixas de horário com integrantes
+da própria equipe. Na edição da escala, a opção **Designar por dupla do grupo**
+permite escolher uma delas e preencher os dois integrantes do horário juntos.
+As duplas ficam em `teams/{teamId}/scheduleDoubles` e são gerenciadas somente
+pelo P1 atual.
+
 Ao continuar uma escala anterior, os pares ordinários avançam um intervalo
 (com o último retornando ao primeiro); dobras e punidos não são herdados.
 O app também oferece pré-visualização/geração de PDF com o brasão da PMMT e

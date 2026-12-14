@@ -7,6 +7,7 @@ import '../services/service_schedule_repository.dart';
 import 'service_checklist_section.dart';
 import 'service_schedule_history_screen.dart';
 import 'service_schedule_screen.dart';
+import 'team_schedule_doubles_screen.dart';
 
 class TeamMenuScreen extends StatefulWidget {
   const TeamMenuScreen({
@@ -70,6 +71,17 @@ class _TeamMenuScreenState extends State<TeamMenuScreen> {
     Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (context) => ServiceScheduleHistoryScreen(
+          teamId: widget.teamId,
+          currentUserId: widget.currentUserId,
+        ),
+      ),
+    );
+  }
+
+  void _openScheduleDoubles() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (context) => TeamScheduleDoublesScreen(
           teamId: widget.teamId,
           currentUserId: widget.currentUserId,
         ),
@@ -212,6 +224,16 @@ class _TeamMenuScreenState extends State<TeamMenuScreen> {
                             onTap: _openHistory,
                           ),
                         ),
+                        SizedBox(
+                          width: cardWidth,
+                          child: _TeamActionCard(
+                            icon: Icons.groups_2_outlined,
+                            title: 'Duplas de horário',
+                            description: 'Cadastre pares para designar juntos na escala.',
+                            actionLabel: 'Gerenciar duplas',
+                            onTap: _openScheduleDoubles,
+                          ),
+                        ),
                       ],
                     );
                   },
@@ -322,8 +344,7 @@ class _TeamMenuScreenState extends State<TeamMenuScreen> {
                 if (!isScheduleSaved) {
                   if (isScheduleExpired) {
                     return const _ChecklistNotice(
-                      message:
-                          'O turno terminou sem uma escala salva. Não é possível criar ou alterar tarefas.',
+                      message: 'O turno terminou sem uma escala salva. Não é possível criar ou alterar tarefas.',
                     );
                   }
                   return _ChecklistNotice(

@@ -6,6 +6,7 @@ import 'package:printing/printing.dart';
 
 import '../models/service_schedule.dart';
 import '../models/team_member.dart';
+import '../models/team_schedule_double.dart';
 import '../services/service_roster_report.dart';
 import '../services/service_schedule_repository.dart';
 import 'service_checklist_section.dart';
@@ -30,6 +31,7 @@ class _ServiceScheduleScreenState extends State<ServiceScheduleScreen> {
   final _repository = ServiceScheduleRepository();
   late DateTime _serviceDate;
   late Stream<QuerySnapshot<Map<String, dynamic>>> _membersStream;
+  late Stream<QuerySnapshot<Map<String, dynamic>>> _teamScheduleDoublesStream;
   late Stream<DocumentSnapshot<Map<String, dynamic>>> _teamStream;
   late Stream<DocumentSnapshot<Map<String, dynamic>>> _scheduleStream;
 
@@ -43,6 +45,9 @@ class _ServiceScheduleScreenState extends State<ServiceScheduleScreen> {
         ? currentServiceDate()
         : DateTime(initialDate.year, initialDate.month, initialDate.day);
     _membersStream = _repository.watchMembers();
+    _teamScheduleDoublesStream = _repository.watchTeamScheduleDoubles(
+      widget.teamId,
+    );
     _teamStream = _repository.watchTeam(widget.teamId);
     _scheduleStream = _repository.watchSchedule(widget.teamId, _dateKey);
   }
@@ -150,21 +155,54 @@ class _ServiceScheduleScreenState extends State<ServiceScheduleScreen> {
                     return _ScheduleEmpty(isExpired: isScheduleExpired);
                   }
 
-                  schedule ??= ServiceSchedule.empty(
-                    dateKey: _dateKey,
-                    teamP1Uid: widget.currentUserId,
-                  );
-                  return _ScheduleEditor(
-                    key: ValueKey(_dateKey),
-                    teamId: widget.teamId,
-                    currentUserId: widget.currentUserId,
-                    isP1: isP1,
-                    canEdit: isP1 && !isScheduleExpired,
-                    isScheduleExpired: isScheduleExpired,
-                    isSaved: scheduleSnapshot.data?.exists ?? false,
-                    schedule: schedule,
-                    membersByUid: membersByUid,
-                    repository: _repository,
+                  final resolvedSchedule =
+                      schedule ??
+                      ServiceSchedule.empty(
+                        dateKey: _dateKey,
+                        teamP1Uid: widget.currentUserId,
+                      );
+                  return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                    stream: _teamScheduleDoublesStream,
+                    builder: (context, doublesSnapshot) {
+                      if (doublesSnapshot.hasError) {
+                        return _ScheduleError(
+                          message:
+                              'Não foi possível carregar as duplas do grupo: '
+                              '${doublesSnapshot.error}',
+                        );
+                      }
+                      if (doublesSnapshot.connectionState ==
+                          ConnectionState.waiting) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+
+                      late final List<TeamScheduleDouble> teamScheduleDoubles;
+                      try {
+                        teamScheduleDoubles = _repository.teamScheduleDoubles(
+                          doublesSnapshot.data!,
+                        );
+                      } on FormatException catch (error) {
+                        return _ScheduleError(message: error.message);
+                      } on TypeError {
+                        return const _ScheduleError(
+                          message:
+                              'Há dados inválidos em uma dupla cadastrada.',
+                        );
+                      }
+                      return _ScheduleEditor(
+                        key: ValueKey(_dateKey),
+                        teamId: widget.teamId,
+                        currentUserId: widget.currentUserId,
+                        isP1: isP1,
+                        canEdit: isP1 && !isScheduleExpired,
+                        isScheduleExpired: isScheduleExpired,
+                        isSaved: scheduleSnapshot.data?.exists ?? false,
+                        schedule: resolvedSchedule,
+                        membersByUid: membersByUid,
+                        teamScheduleDoubles: teamScheduleDoubles,
+                        repository: _repository,
+                      );
+                    },
                   );
                 },
               );
@@ -186,6 +224,7 @@ class _ScheduleEditor extends StatefulWidget {
     required this.isSaved,
     required this.schedule,
     required this.membersByUid,
+    required this.teamScheduleDoubles,
     required this.repository,
     super.key,
   });
@@ -198,6 +237,7 @@ class _ScheduleEditor extends StatefulWidget {
   final bool isSaved;
   final ServiceSchedule schedule;
   final Map<String, TeamMember> membersByUid;
+  final List<TeamScheduleDouble> teamScheduleDoubles;
   final ServiceScheduleRepository repository;
 
   @override
@@ -445,6 +485,84 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
     );
   }
 
+  Future<void> _assignTeamScheduleDouble(int slotIndex) async {
+    final registeredUids = _registeredTeamMembers
+        .map((member) => member.uid)
+        .toSet();
+    final availableDoubles = widget.teamScheduleDoubles
+        .where(
+          (scheduleDouble) =>
+              scheduleDouble.memberUids.every(registeredUids.contains),
+        )
+        .toList();
+    if (availableDoubles.isEmpty) {
+      _showMessage(
+        'Cadastre uma dupla de horário no grupo antes de usar esta opção.',
+      );
+      return;
+    }
+
+    final useTeamDouble = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Designar por equipe?'),
+        content: const Text(
+          'Deseja preencher este horário com uma dupla cadastrada do grupo?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Escolher dupla'),
+          ),
+        ],
+      ),
+    );
+    if (useTeamDouble != true || !mounted) return;
+
+    final slot = _schedule.slots[slotIndex];
+    if (slot.memberUids.isNotEmpty) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Substituir integrantes deste horário?'),
+          content: const Text(
+            'A dupla escolhida substituirá os integrantes já designados.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Continuar'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+
+    final selectedDouble = await showDialog<TeamScheduleDouble>(
+      context: context,
+      builder: (context) => _TeamScheduleDoubleSelectionDialog(
+        doubles: availableDoubles,
+        membersByUid: _scheduleMembersByUid,
+      ),
+    );
+    if (selectedDouble == null || !mounted) return;
+    _updateSlot(
+      slotIndex,
+      _schedule.slots[slotIndex].copyWith(
+        memberUids: selectedDouble.memberUids,
+      ),
+    );
+  }
+
   Future<void> _addPunished() async {
     final assignment = await showDialog<PunishedAssignment>(
       context: context,
@@ -620,7 +738,11 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                           const SizedBox(height: 4),
                           Text(
                             '06:00h às 06:00h do dia seguinte · '
-                            '${widget.isScheduleExpired ? 'Turno encerrado' : widget.canEdit ? (_isSaved ? 'Escala salva' : 'Rascunho') : 'Somente leitura'}',
+                            '${widget.isScheduleExpired
+                                ? 'Turno encerrado'
+                                : widget.canEdit
+                                ? (_isSaved ? 'Escala salva' : 'Rascunho')
+                                : 'Somente leitura'}',
                           ),
                           const SizedBox(height: 16),
                           TextField(
@@ -764,6 +886,8 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                         );
                       },
                       onAddDouble: () => _addDouble(index),
+                      onAssignTeamScheduleDouble: () =>
+                          _assignTeamScheduleDouble(index),
                       onRemoveDouble: (doubleIndex) {
                         final slot = _schedule.slots[index];
                         final doubles = [...slot.doubles]
@@ -915,6 +1039,7 @@ class _SlotCard extends StatelessWidget {
     required this.onToggleExcluded,
     required this.onMemberChanged,
     required this.onAddDouble,
+    required this.onAssignTeamScheduleDouble,
     required this.onRemoveDouble,
   });
 
@@ -925,6 +1050,7 @@ class _SlotCard extends StatelessWidget {
   final VoidCallback onToggleExcluded;
   final void Function(int pairIndex, String? uid) onMemberChanged;
   final VoidCallback onAddDouble;
+  final VoidCallback onAssignTeamScheduleDouble;
   final ValueChanged<int> onRemoveDouble;
 
   String _qra(String uid) {
@@ -1016,6 +1142,15 @@ class _SlotCard extends StatelessWidget {
                         : pair[1 - index],
                     enabled: canEdit,
                     onChanged: (uid) => onMemberChanged(index, uid),
+                  ),
+                ),
+              if (canEdit)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: onAssignTeamScheduleDouble,
+                    icon: const Icon(Icons.groups_2_outlined),
+                    label: const Text('Designar por dupla do grupo'),
                   ),
                 ),
               for (var index = 0; index < slot.doubles.length; index++)
@@ -1214,6 +1349,76 @@ class _DoubleAssignmentDialogState extends State<_DoubleAssignmentDialog> {
   }
 }
 
+class _TeamScheduleDoubleSelectionDialog extends StatefulWidget {
+  const _TeamScheduleDoubleSelectionDialog({
+    required this.doubles,
+    required this.membersByUid,
+  });
+
+  final List<TeamScheduleDouble> doubles;
+  final Map<String, TeamMember> membersByUid;
+
+  @override
+  State<_TeamScheduleDoubleSelectionDialog> createState() =>
+      _TeamScheduleDoubleSelectionDialogState();
+}
+
+class _TeamScheduleDoubleSelectionDialogState
+    extends State<_TeamScheduleDoubleSelectionDialog> {
+  String? _selectedDoubleId;
+
+  @override
+  Widget build(BuildContext context) {
+    final selectedDouble = widget.doubles
+        .where((scheduleDouble) => scheduleDouble.id == _selectedDoubleId)
+        .firstOrNull;
+    return AlertDialog(
+      title: const Text('Escolher dupla do grupo'),
+      content: DropdownButtonFormField<String?>(
+        initialValue: _selectedDoubleId,
+        isExpanded: true,
+        decoration: const InputDecoration(
+          labelText: 'Dupla de horário',
+          border: OutlineInputBorder(),
+        ),
+        items: [
+          const DropdownMenuItem<String?>(
+            value: null,
+            child: Text('Selecione a dupla'),
+          ),
+          for (final scheduleDouble in widget.doubles)
+            DropdownMenuItem<String?>(
+              value: scheduleDouble.id,
+              child: Text(
+                scheduleDouble.memberUids
+                    .map(
+                      (uid) =>
+                          widget.membersByUid[uid]?.qra ??
+                          'Integrante fora da equipe',
+                    )
+                    .join(' · '),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+        ],
+        onChanged: (id) => setState(() => _selectedDoubleId = id),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: selectedDouble == null
+              ? null
+              : () => Navigator.pop(context, selectedDouble),
+          child: const Text('Designar dupla'),
+        ),
+      ],
+    );
+  }
+}
+
 class _TemporaryMemberDialog extends StatefulWidget {
   const _TemporaryMemberDialog();
 
@@ -1299,10 +1504,7 @@ class _TemporaryMemberDialogState extends State<_TemporaryMemberDialog> {
 }
 
 class _PunishedAssignmentDialog extends StatefulWidget {
-  const _PunishedAssignmentDialog({
-    required this.members,
-    this.assignment,
-  });
+  const _PunishedAssignmentDialog({required this.members, this.assignment});
 
   final List<TeamMember> members;
   final PunishedAssignment? assignment;
@@ -1386,7 +1588,9 @@ class _PunishedAssignmentDialogState extends State<_PunishedAssignmentDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text(widget.assignment == null ? 'Designar punidos' : 'Editar punidos'),
+      title: Text(
+        widget.assignment == null ? 'Designar punidos' : 'Editar punidos',
+      ),
       content: SizedBox(
         width: 440,
         child: SingleChildScrollView(
@@ -1458,7 +1662,9 @@ class _PunishedAssignmentDialogState extends State<_PunishedAssignmentDialog> {
         ),
         FilledButton(
           onPressed: _submit,
-          child: Text(widget.assignment == null ? 'Adicionar' : 'Salvar alterações'),
+          child: Text(
+            widget.assignment == null ? 'Adicionar' : 'Salvar alterações',
+          ),
         ),
       ],
     );

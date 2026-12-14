@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/service_schedule.dart';
+import '../models/team_schedule_double.dart';
 import '../models/team_member.dart';
 
 class ServiceScheduleRepository {
@@ -37,6 +38,57 @@ class ServiceScheduleRepository {
 
   Stream<DocumentSnapshot<Map<String, dynamic>>> watchTeam(String teamId) {
     return _firestore.collection('teams').doc(teamId).snapshots();
+  }
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> watchTeamScheduleDoubles(
+    String teamId,
+  ) {
+    return _firestore
+        .collection('teams')
+        .doc(teamId)
+        .collection('scheduleDoubles')
+        .snapshots();
+  }
+
+  Future<void> addTeamScheduleDouble({
+    required String teamId,
+    required String currentUserId,
+    required List<String> memberUids,
+  }) async {
+    if (memberUids.length != 2 ||
+        memberUids[0] == memberUids[1] ||
+        memberUids.any((uid) => uid.isEmpty)) {
+      throw ArgumentError.value(memberUids, 'memberUids', 'Dupla inválida.');
+    }
+    await _firestore
+        .collection('teams')
+        .doc(teamId)
+        .collection('scheduleDoubles')
+        .add({
+          'memberUids': memberUids,
+          'createdByUid': currentUserId,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+  }
+
+  Future<void> removeTeamScheduleDouble({
+    required String teamId,
+    required String doubleId,
+  }) {
+    return _firestore
+        .collection('teams')
+        .doc(teamId)
+        .collection('scheduleDoubles')
+        .doc(doubleId)
+        .delete();
+  }
+
+  List<TeamScheduleDouble> teamScheduleDoubles(
+    QuerySnapshot<Map<String, dynamic>> snapshot,
+  ) {
+    return snapshot.docs
+        .map((document) => TeamScheduleDouble.fromMap(document.id, document.data()))
+        .toList();
   }
 
   Future<ServiceSchedule?> findPreviousSchedule(

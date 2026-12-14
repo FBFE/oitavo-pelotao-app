@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oitavo_pelotao_app/models/service_schedule.dart';
 import 'package:oitavo_pelotao_app/models/team_member.dart';
+import 'package:oitavo_pelotao_app/models/team_schedule_double.dart';
 import 'package:oitavo_pelotao_app/services/service_roster_report.dart';
 
 void main() {
@@ -43,6 +44,21 @@ void main() {
     expect(
       isServiceScheduleExpired('2026-12-13', DateTime(2026, 12, 14, 6)),
       isTrue,
+    );
+  });
+
+  test('accepts a team schedule double only with two distinct members', () {
+    final scheduleDouble = TeamScheduleDouble.fromMap('double-1', {
+      'memberUids': ['member-1', 'member-2'],
+    });
+
+    expect(scheduleDouble.id, 'double-1');
+    expect(scheduleDouble.memberUids, ['member-1', 'member-2']);
+    expect(
+      () => TeamScheduleDouble.fromMap('invalid', {
+        'memberUids': ['member-1', 'member-1'],
+      }),
+      throwsFormatException,
     );
   });
 

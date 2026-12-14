@@ -83,6 +83,39 @@ service cloud.firestore {
         && get(teamPath(teamId)).data.leaderUid == request.auth.uid;
     }
 
+    function isScheduleDoubleMember(uid, teamId) {
+      return uid is string
+        && exists(directoryPath(uid))
+        && get(directoryPath(uid)).data.teamId == teamId;
+    }
+
+    function validTeamScheduleDouble(teamId) {
+      return request.resource.data.keys().hasAll([
+          'memberUids',
+          'createdByUid',
+          'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'memberUids',
+          'createdByUid',
+          'createdAt'
+        ])
+        && request.resource.data.memberUids is list
+        && request.resource.data.memberUids.size() == 2
+        && isScheduleDoubleMember(
+          request.resource.data.memberUids[0],
+          teamId
+        )
+        && isScheduleDoubleMember(
+          request.resource.data.memberUids[1],
+          teamId
+        )
+        && request.resource.data.memberUids[0]
+          != request.resource.data.memberUids[1]
+        && request.resource.data.createdByUid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+    }
+
     function leadershipPositionsPath() {
       return /databases/$(database)/documents/leadership/positions;
     }
@@ -453,6 +486,15 @@ service cloud.firestore {
           )
         );
       allow delete: if false;
+
+      match /scheduleDoubles/{doubleId} {
+        allow get, list: if isMemberOf(teamId);
+        allow create: if validTeam(teamId)
+          && isP1Of(teamId)
+          && validTeamScheduleDouble(teamId);
+        allow update: if false;
+        allow delete: if validTeam(teamId) && isP1Of(teamId);
+      }
 
       match /schedules/{scheduleId} {
         allow get, list: if isMemberOf(teamId);
