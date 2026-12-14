@@ -343,6 +343,45 @@ service cloud.firestore {
         && request.resource.data.email == request.auth.token.email
         && request.auth.token.email_verified == true;
       allow delete: if false;
+
+      match /courseGrades/{gradeId} {
+        allow get, list: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && gradeId == 'current'
+          && request.resource.data.keys().hasAll([
+            'scores',
+            'previousScores',
+            'updatedAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'scores',
+            'previousScores',
+            'updatedAt'
+          ])
+          && request.resource.data.scores is map
+          && request.resource.data.previousScores is map
+          && request.resource.data.previousScores.keys().size() == 0
+          && request.resource.data.updatedAt == request.time;
+        allow update: if signedIn()
+          && request.auth.uid == uid
+          && gradeId == 'current'
+          && request.resource.data.keys().hasAll([
+            'scores',
+            'previousScores',
+            'updatedAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'scores',
+            'previousScores',
+            'updatedAt'
+          ])
+          && request.resource.data.scores is map
+          && request.resource.data.previousScores is map
+          && request.resource.data.previousScores == resource.data.scores
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if false;
+      }
     }
 
     match /cpfIndex/{cpf} {
@@ -492,6 +531,45 @@ service cloud.firestore {
             )
           )
         );
+      allow delete: if false;
+    }
+
+    match /courseRankings/{uid} {
+      allow get, list: if signedIn();
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasAll([
+          'average',
+          'previousAverage',
+          'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'average',
+          'previousAverage',
+          'updatedAt'
+        ])
+        && request.resource.data.average is number
+        && request.resource.data.average >= 0
+        && request.resource.data.average <= 10
+        && request.resource.data.previousAverage == 0
+        && request.resource.data.updatedAt == request.time;
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasAll([
+          'average',
+          'previousAverage',
+          'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'average',
+          'previousAverage',
+          'updatedAt'
+        ])
+        && request.resource.data.average is number
+        && request.resource.data.average >= 0
+        && request.resource.data.average <= 10
+        && request.resource.data.previousAverage == resource.data.average
+        && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
 

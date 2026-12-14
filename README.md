@@ -77,6 +77,27 @@ As escalas encerram a edição às 06:00 do dia seguinte ao início do turno.
 Horários ordinários sem integrantes e períodos de punidos sem responsáveis
 são omitidos dos relatórios.
 
+## Notas e classificação do CFSD
+
+O menu **Notas** permite a cada usuário registrar suas VC1, VC2 e VF. As notas
+finais seguem os modelos da planilha: `(VC1 × 2 + VF × 3) / 5` ou
+`(VC1 × 2 + VC2 × 2 + VF × 3) / 7`, conforme a disciplina. Educação Física é
+uma disciplina de 75 horas; as três linhas da planilha são consolidadas sem
+reaproveitar as notas da linha antiga. Atividades Complementares, EaD-EPT e
+TCC permanecem sem cálculo automático.
+
+A situação é calculada sem arredondamento: nota zero indica “Não cursada”,
+nota acima de 7 indica “Aprovado” e nota até 7 indica “Reprovado”. A média do
+curso é a média simples das notas aprovadas. O menu **Classificação** mostra
+QRA, média com dez casas decimais e a variação de posição desde a atualização
+mais recente das notas.
+
+As avaliações detalhadas ficam em `users/{uid}/courseGrades/current` e só o
+próprio usuário pode acessá-las. `courseRankings/{uid}` disponibiliza aos
+usuários autenticados somente a média geral e a média anterior necessárias
+para exibir a classificação. Implante as regras atualizadas do Firestore antes
+de disponibilizar o recurso.
+
 ## Xerife e atribuições
 
 O painel **Atribuições** mantém um Xerife e um Subxerife únicos para o pelotão.

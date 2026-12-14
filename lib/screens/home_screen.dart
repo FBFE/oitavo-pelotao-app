@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/team_member.dart';
 import '../models/user_profile.dart';
 import '../services/team_repository.dart';
+import 'course_grades_screen.dart';
 import 'leadership_screen.dart';
 import 'profile_screen.dart';
 import 'team_menu_screen.dart';
@@ -161,6 +162,16 @@ class _HomeScreenState extends State<HomeScreen> {
                   label: Text('Usuários'),
                 ),
                 NavigationRailDestination(
+                  icon: Icon(Icons.calculate_outlined),
+                  selectedIcon: Icon(Icons.calculate),
+                  label: Text('Notas'),
+                ),
+                NavigationRailDestination(
+                  icon: Icon(Icons.leaderboard_outlined),
+                  selectedIcon: Icon(Icons.leaderboard),
+                  label: Text('Classificação'),
+                ),
+                NavigationRailDestination(
                   icon: Icon(Icons.assignment_ind_outlined),
                   selectedIcon: Icon(Icons.assignment_ind),
                   label: Text('Atribuições'),
@@ -189,6 +200,16 @@ class _HomeScreenState extends State<HomeScreen> {
                   icon: Icon(Icons.people_outline),
                   selectedIcon: Icon(Icons.people),
                   label: 'Usuários',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.calculate_outlined),
+                  selectedIcon: Icon(Icons.calculate),
+                  label: 'Notas',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.leaderboard_outlined),
+                  selectedIcon: Icon(Icons.leaderboard),
+                  label: 'Classificação',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.assignment_ind_outlined),
@@ -229,7 +250,16 @@ class _HomeScreenState extends State<HomeScreen> {
         }
         members.sort((a, b) => a.fullName.compareTo(b.fullName));
 
+        if (_selectedIndex == 1) {
+          return _UsersPage(members: members);
+        }
         if (_selectedIndex == 2) {
+          return CourseGradesScreen(profile: widget.profile);
+        }
+        if (_selectedIndex == 3) {
+          return CourseRankingScreen(members: members);
+        }
+        if (_selectedIndex == 4) {
           return LeadershipScreen(
             currentUserId: widget.profile.uid,
             members: members,
@@ -258,9 +288,6 @@ class _HomeScreenState extends State<HomeScreen> {
               }
             }
 
-            if (_selectedIndex == 1) {
-              return _UsersPage(members: members);
-            }
             return _TeamsPage(
               members: members,
               leaders: leaders,
