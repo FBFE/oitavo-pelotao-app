@@ -145,8 +145,9 @@ class _ServiceScheduleScreenState extends State<ServiceScheduleScreen> {
                     );
                   }
 
-                  if (schedule == null && !isP1) {
-                    return const _ScheduleEmpty();
+                  final isScheduleExpired = isServiceScheduleExpired(_dateKey);
+                  if (schedule == null && (!isP1 || isScheduleExpired)) {
+                    return _ScheduleEmpty(isExpired: isScheduleExpired);
                   }
 
                   schedule ??= ServiceSchedule.empty(
@@ -158,6 +159,8 @@ class _ServiceScheduleScreenState extends State<ServiceScheduleScreen> {
                     teamId: widget.teamId,
                     currentUserId: widget.currentUserId,
                     isP1: isP1,
+                    canEdit: isP1 && !isScheduleExpired,
+                    isScheduleExpired: isScheduleExpired,
                     isSaved: scheduleSnapshot.data?.exists ?? false,
                     schedule: schedule,
                     membersByUid: membersByUid,
@@ -178,6 +181,8 @@ class _ScheduleEditor extends StatefulWidget {
     required this.teamId,
     required this.currentUserId,
     required this.isP1,
+    required this.canEdit,
+    required this.isScheduleExpired,
     required this.isSaved,
     required this.schedule,
     required this.membersByUid,
@@ -188,6 +193,8 @@ class _ScheduleEditor extends StatefulWidget {
   final String teamId;
   final String currentUserId;
   final bool isP1;
+  final bool canEdit;
+  final bool isScheduleExpired;
   final bool isSaved;
   final ServiceSchedule schedule;
   final Map<String, TeamMember> membersByUid;
@@ -348,7 +355,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
   }
 
   Future<void> _save() async {
-    if (!widget.isP1 || _isSaving) return;
+    if (!widget.canEdit || _isSaving) return;
     final city = _cityController.text.trim();
     if (city.isEmpty) {
       _showMessage('Informe a cidade do serviço.', isError: true);
@@ -589,13 +596,14 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (!widget.isP1)
-                    const Card(
+                  if (!widget.canEdit)
+                    Card(
                       child: Padding(
-                        padding: EdgeInsets.all(14),
+                        padding: const EdgeInsets.all(14),
                         child: Text(
-                          'Modo de visualização. Somente o P1 atual pode '
-                          'alterar a escala.',
+                          widget.isScheduleExpired
+                              ? 'Este turno já terminou. A escala está somente para consulta.'
+                              : 'Modo de visualização. Somente o P1 atual pode alterar a escala.',
                         ),
                       ),
                     ),
@@ -612,12 +620,12 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                           const SizedBox(height: 4),
                           Text(
                             '06:00h às 06:00h do dia seguinte · '
-                            '${widget.isP1 ? (_isSaved ? 'Escala salva' : 'Rascunho') : 'Somente leitura'}',
+                            '${widget.isScheduleExpired ? 'Turno encerrado' : widget.canEdit ? (_isSaved ? 'Escala salva' : 'Rascunho') : 'Somente leitura'}',
                           ),
                           const SizedBox(height: 16),
                           TextField(
                             controller: _cityController,
-                            enabled: widget.isP1,
+                            enabled: widget.canEdit,
                             decoration: const InputDecoration(
                               labelText: 'Cidade',
                               border: OutlineInputBorder(),
@@ -643,10 +651,10 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                                 child: Text('2 horas'),
                               ),
                             ],
-                            onChanged: widget.isP1 ? _changeInterval : null,
+                            onChanged: widget.canEdit ? _changeInterval : null,
                           ),
                           const SizedBox(height: 14),
-                          if (widget.isP1 && !_isSaved)
+                          if (widget.canEdit && !_isSaved)
                             OutlinedButton.icon(
                               onPressed: _continuePrevious,
                               icon: const Icon(Icons.skip_next),
@@ -703,7 +711,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                                 leading: const Icon(Icons.person_add_alt_1),
                                 title: Text(temporary.fullName),
                                 subtitle: Text('${temporary.qra} · TEMPORÁRIO'),
-                                trailing: widget.isP1
+                                trailing: widget.canEdit
                                     ? IconButton(
                                         tooltip: 'Excluir temporário',
                                         onPressed: () =>
@@ -724,7 +732,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                           subtitle: 'Selecione a dupla de cada horário.',
                         ),
                       ),
-                      if (widget.isP1)
+                      if (widget.canEdit)
                         TextButton.icon(
                           onPressed: _addTemporaryMember,
                           icon: const Icon(Icons.person_add_alt_1),
@@ -737,7 +745,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                       slot: _schedule.slots[index],
                       members: members,
                       membersByUid: _scheduleMembersByUid,
-                      canEdit: widget.isP1,
+                      canEdit: widget.canEdit,
                       onToggleExcluded: () => _toggleSlotExcluded(index),
                       onMemberChanged: (pairIndex, uid) {
                         final slot = _schedule.slots[index];
@@ -773,7 +781,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                               'Horários próprios, inclusive períodos maiores.',
                         ),
                       ),
-                      if (widget.isP1)
+                      if (widget.canEdit)
                         IconButton.filledTonal(
                           tooltip: 'Adicionar punido',
                           onPressed: _addPunished,
@@ -797,7 +805,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                       Card(
                         child: ListTile(
                           leading: const Icon(Icons.schedule),
-                          onTap: widget.isP1
+                          onTap: widget.canEdit
                               ? () => _editPunished(index)
                               : null,
                           title: Text(
@@ -815,7 +823,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                                 )
                                 .join(', '),
                           ),
-                          trailing: widget.isP1
+                          trailing: widget.canEdit
                               ? Wrap(
                                   spacing: 4,
                                   children: [
@@ -848,6 +856,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                     dateKey: _schedule.dateKey,
                     currentUserId: widget.currentUserId,
                     isP1: widget.isP1,
+                    isReadOnly: widget.isScheduleExpired,
                     isScheduleSaved: _isSaved,
                     members: _registeredTeamMembers,
                     membersByUid: _scheduleMembersByUid,
@@ -868,7 +877,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                         icon: const Icon(Icons.picture_as_pdf_outlined),
                         label: const Text('Pré-visualizar PDF'),
                       ),
-                      if (widget.isP1)
+                      if (widget.canEdit)
                         FilledButton.icon(
                           onPressed: _isSaving ? null : _save,
                           icon: _isSaving
@@ -1529,16 +1538,20 @@ class _ScheduleError extends StatelessWidget {
 }
 
 class _ScheduleEmpty extends StatelessWidget {
-  const _ScheduleEmpty();
+  const _ScheduleEmpty({this.isExpired = false});
+
+  final bool isExpired;
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
+    return Center(
       child: Padding(
-        padding: EdgeInsets.all(24),
+        padding: const EdgeInsets.all(24),
         child: Text(
-          'Ainda não existe uma escala para esta data. '
-          'O P1 da equipe poderá criá-la.',
+          isExpired
+              ? 'O turno já terminou e não existe uma escala salva para esta data.'
+              : 'Ainda não existe uma escala para esta data. '
+                    'O P1 da equipe poderá criá-la.',
           textAlign: TextAlign.center,
         ),
       ),

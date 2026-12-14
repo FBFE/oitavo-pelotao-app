@@ -20,6 +20,20 @@ DateTime currentServiceDate([DateTime? now]) {
   return current.hour < 6 ? today.subtract(const Duration(days: 1)) : today;
 }
 
+bool isServiceScheduleExpired(String dateKey, [DateTime? now]) {
+  final serviceDate = DateTime.tryParse(dateKey);
+  if (serviceDate == null || serviceDateKey(serviceDate) != dateKey) {
+    throw FormatException('data da escala inválida: $dateKey');
+  }
+  final expiresAt = DateTime(
+    serviceDate.year,
+    serviceDate.month,
+    serviceDate.day + 1,
+    6,
+  );
+  return !(now ?? DateTime.now()).isBefore(expiresAt);
+}
+
 String formatServiceTime(int minuteOffset) {
   final minutesInDay = (minuteOffset + 6 * 60) % (24 * 60);
   final hour = minutesInDay ~/ 60;

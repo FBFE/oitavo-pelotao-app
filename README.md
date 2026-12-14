@@ -62,3 +62,16 @@ limpar a sala de instrução e fazer o café. Novos modelos criados por um P1
 ficam disponíveis para todas as equipes; cada escala recebe as tarefas como
 “A fazer”, e o P1 designa um ou mais integrantes. O P1 e os responsáveis
 podem atualizar o estado para “A fazer”, “Em andamento” ou “Feito”.
+
+As escalas encerram a edição às 06:00 do dia seguinte ao início do turno.
+Horários ordinários sem integrantes e períodos de punidos sem responsáveis
+são omitidos dos relatórios.
+
+## Xerife e atribuições
+
+O painel **Atribuições** mantém um Xerife e um Subxerife únicos para o pelotão.
+Quando ainda não há Xerife, qualquer integrante cadastrado pode assumir o
+cargo; o titular pode transferir o Xerifado, e o Xerife ou o Subxerife atual
+pode transferir o Subxerifado. O painel também mantém tarefas dos dois cargos
+e atribuições específicas, como Aluno P5, Aluno Hora e Aluno Mídia, com
+descrição, responsável e status.

@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../models/service_schedule.dart';
 import '../models/service_task.dart';
 
 class ServiceTaskRepository {
@@ -66,6 +67,7 @@ class ServiceTaskRepository {
     required String dateKey,
     required String title,
   }) async {
+    _ensureScheduleEditable(dateKey);
     final templateRef = _templates.doc();
     final cleanedTitle = title.trim();
     await templateRef.set({
@@ -86,6 +88,7 @@ class ServiceTaskRepository {
     required String dateKey,
     required ServiceTaskTemplate template,
   }) async {
+    _ensureScheduleEditable(dateKey);
     final taskRef = _checklist(teamId, dateKey).doc(template.id);
     await _firestore.runTransaction((transaction) async {
       final snapshot = await transaction.get(taskRef);
@@ -108,6 +111,7 @@ class ServiceTaskRepository {
     required String taskId,
     required List<String> assignedUids,
   }) {
+    _ensureScheduleEditable(dateKey);
     return _checklist(teamId, dateKey).doc(taskId).update({
       'assignedUids': assignedUids,
       'updatedAt': FieldValue.serverTimestamp(),
@@ -120,9 +124,16 @@ class ServiceTaskRepository {
     required String taskId,
     required ServiceTaskStatus status,
   }) {
+    _ensureScheduleEditable(dateKey);
     return _checklist(teamId, dateKey).doc(taskId).update({
       'status': status.value,
       'updatedAt': FieldValue.serverTimestamp(),
     });
+  }
+
+  void _ensureScheduleEditable(String dateKey) {
+    if (isServiceScheduleExpired(dateKey)) {
+      throw StateError('O turno terminou. O checklist não pode mais ser editado.');
+    }
   }
 }

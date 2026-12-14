@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/team_member.dart';
 import '../models/user_profile.dart';
 import '../services/team_repository.dart';
+import 'leadership_screen.dart';
 import 'profile_screen.dart';
 import 'team_menu_screen.dart';
 
@@ -159,6 +160,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   selectedIcon: Icon(Icons.people),
                   label: Text('Usuários'),
                 ),
+                NavigationRailDestination(
+                  icon: Icon(Icons.assignment_ind_outlined),
+                  selectedIcon: Icon(Icons.assignment_ind),
+                  label: Text('Atribuições'),
+                ),
               ],
             ),
             const VerticalDivider(width: 1),
@@ -183,6 +189,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   icon: Icon(Icons.people_outline),
                   selectedIcon: Icon(Icons.people),
                   label: 'Usuários',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.assignment_ind_outlined),
+                  selectedIcon: Icon(Icons.assignment_ind),
+                  label: 'Atribuições',
                 ),
               ],
             ),
@@ -217,6 +228,13 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         }
         members.sort((a, b) => a.fullName.compareTo(b.fullName));
+
+        if (_selectedIndex == 2) {
+          return LeadershipScreen(
+            currentUserId: widget.profile.uid,
+            members: members,
+          );
+        }
 
         return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: _teamsStream,

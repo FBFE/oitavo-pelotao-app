@@ -60,6 +60,10 @@ class ServiceScheduleRepository {
     required String currentUserId,
     required ServiceSchedule schedule,
   }) async {
+    if (isServiceScheduleExpired(schedule.dateKey)) {
+      throw StateError('O turno terminou. Esta escala não pode mais ser editada.');
+    }
+
     final teamRef = _firestore.collection('teams').doc(teamId);
     final scheduleRef = teamRef.collection('schedules').doc(schedule.dateKey);
 

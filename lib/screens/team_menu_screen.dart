@@ -318,7 +318,14 @@ class _TeamMenuScreenState extends State<TeamMenuScreen> {
                 }
 
                 final isScheduleSaved = scheduleSnapshot.data?.exists ?? false;
+                final isScheduleExpired = isServiceScheduleExpired(_dateKey);
                 if (!isScheduleSaved) {
+                  if (isScheduleExpired) {
+                    return const _ChecklistNotice(
+                      message:
+                          'O turno terminou sem uma escala salva. Não é possível criar ou alterar tarefas.',
+                    );
+                  }
                   return _ChecklistNotice(
                     message: isP1
                         ? 'Salve a escala deste turno para iniciar e designar as tarefas.'
@@ -336,6 +343,7 @@ class _TeamMenuScreenState extends State<TeamMenuScreen> {
                   isScheduleSaved: true,
                   members: members,
                   membersByUid: membersByUid,
+                  isReadOnly: isScheduleExpired,
                 );
               },
             );

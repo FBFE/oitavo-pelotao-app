@@ -35,6 +35,17 @@ void main() {
     );
   });
 
+  test('locks a service schedule at 06:00 after its 24-hour shift', () {
+    expect(
+      isServiceScheduleExpired('2026-12-13', DateTime(2026, 12, 14, 5, 59)),
+      isFalse,
+    );
+    expect(
+      isServiceScheduleExpired('2026-12-13', DateTime(2026, 12, 14, 6)),
+      isTrue,
+    );
+  });
+
   test('continues a schedule by rotating ordinary pairs one slot forward', () {
     final previous =
         ServiceSchedule.empty(
@@ -91,10 +102,15 @@ void main() {
               memberUids: const [],
               isExcluded: true,
             ),
+            ServiceSlot(
+              startMinute: 120,
+              endMinute: 240,
+              memberUids: const ['p1'],
+            ),
             ...ServiceSchedule.empty(
               dateKey: '2026-11-28',
               teamP1Uid: 'p1',
-            ).slots.skip(1),
+            ).slots.skip(2),
           ],
         );
 
@@ -106,6 +122,7 @@ void main() {
 
     expect(report, isNot(contains('06:00h ÀS 08:00h')));
     expect(report, contains('08:00h ÀS 10:00h'));
+    expect(report, isNot(contains('A definir')));
   });
 
   test('omits unassigned punished periods from reports', () async {
@@ -134,6 +151,7 @@ void main() {
     expect(report, isNot(contains('PUNIDOS')));
     expect(report, isNot(contains('13:00h ÀS 17:00h')));
     expect(report, isNot(contains('0 Sem punidos')));
+    expect(report, isNot(contains('A definir')));
     expect(String.fromCharCodes(pdf.take(4)), '%PDF');
   });
 

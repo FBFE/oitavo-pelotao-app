@@ -83,6 +83,77 @@ service cloud.firestore {
         && get(teamPath(teamId)).data.leaderUid == request.auth.uid;
     }
 
+    function leadershipPositionsPath() {
+      return /databases/$(database)/documents/leadership/positions;
+    }
+
+    function isSheriff() {
+      return signedIn()
+        && exists(leadershipPositionsPath())
+        && get(leadershipPositionsPath()).data.sheriffUid == request.auth.uid;
+    }
+
+    function isDeputy() {
+      return signedIn()
+        && exists(leadershipPositionsPath())
+        && get(leadershipPositionsPath()).data.deputyUid == request.auth.uid;
+    }
+
+    function canManageLeadership() {
+      return isSheriff() || isDeputy();
+    }
+
+    function validLeadershipUid(uid) {
+      return uid == null
+        || (uid is string && exists(directoryPath(uid)));
+    }
+
+    function validLeadershipDuty() {
+      return request.resource.data.keys().hasAll([
+          'section',
+          'title',
+          'description',
+          'assignedUid',
+          'isStandard',
+          'status',
+          'createdByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'section',
+          'title',
+          'description',
+          'assignedUid',
+          'isStandard',
+          'status',
+          'createdByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.section in ['sheriff', 'deputy', 'specific']
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 100
+        && request.resource.data.description is string
+        && request.resource.data.description.size() > 0
+        && request.resource.data.description.size() <= 500
+        && validLeadershipUid(request.resource.data.assignedUid)
+        && (
+          request.resource.data.section != 'specific'
+          || request.resource.data.assignedUid is string
+        )
+        && request.resource.data.isStandard is bool
+        && (
+          request.resource.data.section != 'specific'
+          || request.resource.data.isStandard == false
+        )
+        && request.resource.data.status in ['toDo', 'inProgress', 'done']
+        && request.resource.data.createdByUid is string
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt == request.time;
+    }
+
     function validSchedule(scheduleId) {
       return request.resource.data.keys().hasAll([
           'dateKey',
@@ -233,6 +304,102 @@ service cloud.firestore {
       allow get, list: if signedIn();
       allow create: if signedIn() && validTaskTemplate();
       allow update, delete: if false;
+    }
+
+    match /leadership/{positionId} {
+      allow get, list: if signedIn();
+      allow create: if positionId == 'positions'
+        && signedIn()
+        && request.resource.data.keys().hasAll([
+          'sheriffUid',
+          'deputyUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'sheriffUid',
+          'deputyUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.sheriffUid == request.auth.uid
+        && exists(directoryPath(request.auth.uid))
+        && request.resource.data.deputyUid == null
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if positionId == 'positions'
+        && signedIn()
+        && request.resource.data.keys().hasAll([
+          'sheriffUid',
+          'deputyUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'sheriffUid',
+          'deputyUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && validLeadershipUid(request.resource.data.sheriffUid)
+        && validLeadershipUid(request.resource.data.deputyUid)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && (
+          (
+            resource.data.sheriffUid == null
+            && request.resource.data.sheriffUid == request.auth.uid
+            && exists(directoryPath(request.auth.uid))
+            && request.resource.data.deputyUid == resource.data.deputyUid
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['sheriffUid', 'updatedAt'])
+          )
+          || (
+            isSheriff()
+            && request.resource.data.sheriffUid != resource.data.sheriffUid
+            && request.resource.data.deputyUid == resource.data.deputyUid
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['sheriffUid', 'updatedAt'])
+          )
+          || (
+            isSheriff()
+            && request.resource.data.sheriffUid == resource.data.sheriffUid
+            && request.resource.data.deputyUid != resource.data.deputyUid
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['deputyUid', 'updatedAt'])
+          )
+          || (
+            isDeputy()
+            && request.resource.data.sheriffUid == resource.data.sheriffUid
+            && request.resource.data.deputyUid != resource.data.deputyUid
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['deputyUid', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+
+      match /duties/{dutyId} {
+        allow get, list: if signedIn();
+        allow create: if canManageLeadership()
+          && validLeadershipDuty()
+          && request.resource.data.createdByUid == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+        allow update: if (
+            canManageLeadership()
+            && validLeadershipDuty()
+            && request.resource.data.createdByUid == resource.data.createdByUid
+            && request.resource.data.createdAt == resource.data.createdAt
+          )
+          || (
+            signedIn()
+            && resource.data.assignedUid == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['status', 'updatedAt'])
+            && request.resource.data.status in ['toDo', 'inProgress', 'done']
+            && request.resource.data.updatedAt == request.time
+          );
+        allow delete: if canManageLeadership();
+      }
     }
 
     match /directory/{uid} {

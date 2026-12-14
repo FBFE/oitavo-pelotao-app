@@ -16,6 +16,7 @@ class ServiceChecklistSection extends StatefulWidget {
     required this.isScheduleSaved,
     required this.members,
     required this.membersByUid,
+    this.isReadOnly = false,
     super.key,
   });
 
@@ -26,6 +27,7 @@ class ServiceChecklistSection extends StatefulWidget {
   final bool isScheduleSaved;
   final List<TeamMember> members;
   final Map<String, TeamMember> membersByUid;
+  final bool isReadOnly;
 
   @override
   State<ServiceChecklistSection> createState() =>
@@ -86,7 +88,8 @@ class _ServiceChecklistSectionState extends State<ServiceChecklistSection> {
     super.dispose();
   }
 
-  bool get _canManage => widget.isP1 && widget.isScheduleSaved;
+  bool get _canManage =>
+      widget.isP1 && widget.isScheduleSaved && !widget.isReadOnly;
 
   Future<void> _seedDefaultsIfNeeded() async {
     if (!_canManage || _seedingDefaults) return;
@@ -138,6 +141,7 @@ class _ServiceChecklistSectionState extends State<ServiceChecklistSection> {
   }
 
   Future<void> _createTemplate() async {
+    if (widget.isReadOnly) return;
     final title = await showDialog<String>(
       context: context,
       builder: (context) => const _NewTaskTemplateDialog(),
@@ -160,10 +164,13 @@ class _ServiceChecklistSectionState extends State<ServiceChecklistSection> {
           isError: true,
         );
       }
+    } on StateError catch (error) {
+      if (mounted) _showMessage(error.message, isError: true);
     }
   }
 
   Future<void> _assign(ServiceChecklistTask task) async {
+    if (widget.isReadOnly) return;
     final assignedUids = await showDialog<List<String>>(
       context: context,
       builder: (context) => _TaskAssigneesDialog(
@@ -186,6 +193,8 @@ class _ServiceChecklistSectionState extends State<ServiceChecklistSection> {
           isError: true,
         );
       }
+    } on StateError catch (error) {
+      if (mounted) _showMessage(error.message, isError: true);
     }
   }
 
@@ -193,6 +202,7 @@ class _ServiceChecklistSectionState extends State<ServiceChecklistSection> {
     ServiceChecklistTask task,
     ServiceTaskStatus status,
   ) async {
+    if (widget.isReadOnly) return;
     try {
       await _repository.updateStatus(
         teamId: widget.teamId,
@@ -207,6 +217,8 @@ class _ServiceChecklistSectionState extends State<ServiceChecklistSection> {
           isError: true,
         );
       }
+    } on StateError catch (error) {
+      if (mounted) _showMessage(error.message, isError: true);
     }
   }
 
@@ -323,6 +335,7 @@ class _ServiceChecklistSectionState extends State<ServiceChecklistSection> {
                               task: task,
                               currentUserId: widget.currentUserId,
                               canManage: _canManage,
+                              isReadOnly: widget.isReadOnly,
                               membersByUid: widget.membersByUid,
                               onAssign: () => _assign(task),
                               onStatusChanged: (status) =>
@@ -347,6 +360,7 @@ class _ChecklistTaskCard extends StatelessWidget {
     required this.task,
     required this.currentUserId,
     required this.canManage,
+    required this.isReadOnly,
     required this.membersByUid,
     required this.onAssign,
     required this.onStatusChanged,
@@ -355,6 +369,7 @@ class _ChecklistTaskCard extends StatelessWidget {
   final ServiceChecklistTask task;
   final String currentUserId;
   final bool canManage;
+  final bool isReadOnly;
   final Map<String, TeamMember> membersByUid;
   final VoidCallback onAssign;
   final ValueChanged<ServiceTaskStatus> onStatusChanged;
@@ -362,7 +377,7 @@ class _ChecklistTaskCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final canChangeStatus =
-        canManage || task.assignedUids.contains(currentUserId);
+        !isReadOnly && (canManage || task.assignedUids.contains(currentUserId));
     final assignedNames = task.assignedUids
         .map((uid) => membersByUid[uid]?.qra ?? 'Integrante removido')
         .toList();
