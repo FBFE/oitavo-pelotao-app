@@ -21,6 +21,16 @@ class ServiceScheduleRepository {
         .snapshots();
   }
 
+  Stream<QuerySnapshot<Map<String, dynamic>>> watchSchedules(String teamId) {
+    return _firestore
+        .collection('teams')
+        .doc(teamId)
+        .collection('schedules')
+        .orderBy('dateKey', descending: true)
+        .limit(60)
+        .snapshots();
+  }
+
   Stream<QuerySnapshot<Map<String, dynamic>>> watchMembers() {
     return _firestore.collection('directory').snapshots();
   }

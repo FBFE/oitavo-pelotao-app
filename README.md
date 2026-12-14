@@ -32,6 +32,13 @@ perfil e à equipe numa gravacao atomica. `teams/{teamId}` guarda somente o UID
 do P1 atual. As regras permitem apenas uma equipe por usuario e limitam cada
 alteracao de P1 a um integrante daquela equipe.
 
+## Equipes
+
+A tela inicial apresenta as equipes em cartões compactos e destaca a equipe do
+integrante. O menu dessa equipe reúne o acesso à escala do turno, ao histórico
+de escalas e ao checklist de tarefas; as demais equipes podem ser escolhidas
+para efetuar a troca de equipe.
+
 ## Escala de serviço
 
 O P1 atual pode salvar uma escala por equipe e data em

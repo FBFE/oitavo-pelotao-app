@@ -14,11 +14,13 @@ class ServiceScheduleScreen extends StatefulWidget {
   const ServiceScheduleScreen({
     required this.teamId,
     required this.currentUserId,
+    this.initialDate,
     super.key,
   });
 
   final String teamId;
   final String currentUserId;
+  final DateTime? initialDate;
 
   @override
   State<ServiceScheduleScreen> createState() => _ServiceScheduleScreenState();
@@ -36,11 +38,10 @@ class _ServiceScheduleScreenState extends State<ServiceScheduleScreen> {
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    _serviceDate = now.hour < 6
-        ? today.subtract(const Duration(days: 1))
-        : today;
+    final initialDate = widget.initialDate;
+    _serviceDate = initialDate == null
+        ? currentServiceDate()
+        : DateTime(initialDate.year, initialDate.month, initialDate.day);
     _membersStream = _repository.watchMembers();
     _teamStream = _repository.watchTeam(widget.teamId);
     _scheduleStream = _repository.watchSchedule(widget.teamId, _dateKey);

@@ -5,7 +5,7 @@ import '../models/team_member.dart';
 import '../models/user_profile.dart';
 import '../services/team_repository.dart';
 import 'profile_screen.dart';
-import 'service_schedule_screen.dart';
+import 'team_menu_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -293,19 +293,78 @@ class _TeamsPage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF1F3A32), Color(0xFF315649)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'GESTÃO OPERACIONAL',
+                                style: Theme.of(context).textTheme.labelMedium
+                                    ?.copyWith(
+                                      color: const Color(0xFFE3D1A8),
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 1.2,
+                                    ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Equipes - Escala de Serviço',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .headlineSmall
+                                    ?.copyWith(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Sua equipe atual é $currentTeamId. Acesse a escala, o histórico e o checklist.',
+                                style: const TextStyle(
+                                  color: Color(0xFFE2E9E4),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (constraints.maxWidth > 560) ...[
+                          const SizedBox(width: 20),
+                          Icon(
+                            Icons.shield_outlined,
+                            size: 64,
+                            color: Colors.white.withValues(alpha: 0.22),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
                   Text(
-                    'Equipes - Escala de Serviço',
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    'Selecione uma equipe',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       color: const Color(0xFF1F3A32),
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Sua equipe atual: $currentTeamId',
-                    style: const TextStyle(color: Color(0xFF626A64)),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Sua equipe está destacada. As demais podem ser selecionadas para troca.',
+                    style: TextStyle(color: Color(0xFF626A64)),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
                   Wrap(
                     spacing: 24,
                     runSpacing: 24,
@@ -323,6 +382,16 @@ class _TeamsPage extends StatelessWidget {
                             isCurrentTeam: currentTeamId == team,
                             onChangeTeam: () => onChangeTeam(team),
                             onAssumeP1: () => onAssumeP1(team),
+                            onOpenMenu: () {
+                              Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (context) => TeamMenuScreen(
+                                    teamId: team,
+                                    currentUserId: currentUserId,
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                         ),
                     ],
@@ -346,6 +415,7 @@ class _TeamCard extends StatelessWidget {
     required this.isCurrentTeam,
     required this.onChangeTeam,
     required this.onAssumeP1,
+    required this.onOpenMenu,
   });
 
   final String teamId;
@@ -355,6 +425,7 @@ class _TeamCard extends StatelessWidget {
   final bool isCurrentTeam;
   final VoidCallback onChangeTeam;
   final VoidCallback onAssumeP1;
+  final VoidCallback onOpenMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -366,172 +437,144 @@ class _TeamCard extends StatelessWidget {
       }
     }
 
+    final borderColor = isCurrentTeam
+        ? const Color(0xFF1F3A32)
+        : const Color(0xFFE6E5DE);
     return Card(
-      elevation: 0,
-      color: Colors.white,
+      color: isCurrentTeam ? const Color(0xFFF8FAF7) : Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: BorderSide(
-          color: isCurrentTeam
-              ? const Color(0xFF1F3A32)
-              : const Color(0xFFE6E5DE),
-          width: isCurrentTeam ? 1.5 : 1,
-        ),
+        side: BorderSide(color: borderColor, width: isCurrentTeam ? 1.5 : 1),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    teamId,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: const Color(0xFF1F3A32),
-                      fontWeight: FontWeight.w700,
+      child: InkWell(
+        onTap: isCurrentTeam ? onOpenMenu : null,
+        borderRadius: BorderRadius.circular(20),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: isCurrentTeam
+                          ? const Color(0xFF1F3A32)
+                          : const Color(0xFFE7ECE7),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(
+                      Icons.groups_2_outlined,
+                      color: isCurrentTeam
+                          ? Colors.white
+                          : const Color(0xFF1F3A32),
                     ),
                   ),
-                ),
-                if (isCurrentTeam)
-                  const Chip(
-                    label: Text('Sua equipe'),
-                    visualDensity: VisualDensity.compact,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'EQUIPE $teamId',
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                color: const Color(0xFF1F3A32),
+                                fontWeight: FontWeight.w700,
+                              ),
+                        ),
+                        Text(
+                          '${members.length} ${members.length == 1 ? 'integrante' : 'integrantes'}',
+                          style: const TextStyle(
+                            color: Color(0xFF68736B),
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '${members.length} ${members.length == 1 ? 'integrante' : 'integrantes'}',
-              style: const TextStyle(color: Color(0xFF777D78)),
-            ),
-            const SizedBox(height: 14),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF4F3EE),
-                borderRadius: BorderRadius.circular(12),
+                  if (isCurrentTeam)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE7ECE7),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: const Text(
+                        'SUA EQUIPE',
+                        style: TextStyle(
+                          color: Color(0xFF1F3A32),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ),
+                ],
               ),
-              child: Row(
+              const SizedBox(height: 14),
+              Row(
                 children: [
                   const Icon(
                     Icons.military_tech_outlined,
-                    color: Color(0xFF1F3A32),
-                    size: 20,
+                    color: Color(0xFFC19A57),
+                    size: 19,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      leader == null ? 'P1: Vaga' : 'P1: ${leader.fullName}',
+                      leader == null
+                          ? 'P1 ainda não definido'
+                          : 'P1 · ${leader.qra}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+                      style: const TextStyle(
+                        color: Color(0xFF4F5C54),
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 12),
-            if (members.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text(
-                  'Ainda não há integrantes.',
-                  style: TextStyle(color: Color(0xFF777D78)),
-                ),
-              )
-            else
-              for (final member in members)
-                _TeamMemberTile(
-                  member: member,
-                  isLeader: member.uid == leaderUid,
-                ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: isCurrentTeam
-                  ? OutlinedButton.icon(
-                      onPressed: leaderUid == currentUserId ? null : onAssumeP1,
-                      icon: const Icon(Icons.military_tech_outlined),
-                      label: Text(
-                        leaderUid == currentUserId ? 'Você é P1' : 'Assumir P1',
-                      ),
-                    )
-                  : OutlinedButton.icon(
-                      onPressed: onChangeTeam,
-                      icon: const Icon(Icons.swap_horiz),
-                      label: Text(
-                        'Trocar para equipe $teamId',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+              const SizedBox(height: 14),
+              if (!isCurrentTeam)
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: onChangeTeam,
+                    icon: const Icon(Icons.swap_horiz),
+                    label: Text('Trocar para equipe $teamId'),
+                  ),
+                )
+              else
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: onOpenMenu,
+                        icon: const Icon(Icons.arrow_forward),
+                        label: const Text('Abrir equipe'),
                       ),
                     ),
-            ),
-            if (isCurrentTeam) ...[
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: () {
-                    Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (context) => ServiceScheduleScreen(
-                          teamId: teamId,
-                          currentUserId: currentUserId,
-                        ),
+                    if (leaderUid != currentUserId) ...[
+                      const SizedBox(width: 8),
+                      IconButton.outlined(
+                        tooltip: 'Assumir P1',
+                        onPressed: onAssumeP1,
+                        icon: const Icon(Icons.military_tech_outlined),
                       ),
-                    );
-                  },
-                  icon: const Icon(Icons.schedule),
-                  label: const Text('Escala de serviço'),
+                    ],
+                  ],
                 ),
-              ),
             ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _TeamMemberTile extends StatelessWidget {
-  const _TeamMemberTile({required this.member, required this.isLeader});
-
-  final TeamMember member;
-  final bool isLeader;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      leading: CircleAvatar(
-        radius: 17,
-        backgroundColor: const Color(0xFFE6E9E1),
-        child: Text(
-          String.fromCharCode(member.fullName.runes.first).toUpperCase(),
-          style: const TextStyle(
-            color: Color(0xFF1F3A32),
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
           ),
         ),
       ),
-      title: Text(
-        member.fullName,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      subtitle: Text(member.qra, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: isLeader
-          ? const Chip(
-              label: Text('P1'),
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-            )
-          : null,
     );
   }
 }

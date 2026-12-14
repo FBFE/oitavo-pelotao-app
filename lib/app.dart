@@ -29,13 +29,41 @@ class PelotaoApp extends StatelessWidget {
           seedColor: forest,
           primary: forest,
           secondary: gold,
+          brightness: Brightness.light,
           surface: const Color(0xFFFFFEFB),
         ),
         scaffoldBackgroundColor: const Color(0xFFF4F3EE),
+        cardTheme: CardThemeData(
+          elevation: 0,
+          color: const Color(0xFFFFFEFB),
+          margin: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: const BorderSide(color: Color(0xFFE6E5DE)),
+          ),
+        ),
         appBarTheme: const AppBarTheme(
           backgroundColor: Color(0xFFF4F3EE),
           foregroundColor: forest,
           centerTitle: false,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
         ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,

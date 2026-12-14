@@ -14,6 +14,12 @@ String serviceDateKey(DateTime date) {
       '${normalized.day.toString().padLeft(2, '0')}';
 }
 
+DateTime currentServiceDate([DateTime? now]) {
+  final current = now ?? DateTime.now();
+  final today = DateTime(current.year, current.month, current.day);
+  return current.hour < 6 ? today.subtract(const Duration(days: 1)) : today;
+}
+
 String formatServiceTime(int minuteOffset) {
   final minutesInDay = (minuteOffset + 6 * 60) % (24 * 60);
   final hour = minutesInDay ~/ 60;

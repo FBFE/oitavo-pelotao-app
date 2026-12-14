@@ -24,6 +24,17 @@ void main() {
     expect(formatServiceRange(1320, 1440), '04:00 às 06:00');
   });
 
+  test('uses the previous service date before 06:00', () {
+    expect(
+      serviceDateKey(currentServiceDate(DateTime(2026, 12, 14, 5, 59))),
+      '2026-12-13',
+    );
+    expect(
+      serviceDateKey(currentServiceDate(DateTime(2026, 12, 14, 6))),
+      '2026-12-14',
+    );
+  });
+
   test('continues a schedule by rotating ordinary pairs one slot forward', () {
     final previous =
         ServiceSchedule.empty(
